@@ -9,6 +9,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace DungeonImport.Editor
@@ -422,6 +423,11 @@ namespace DungeonImport.Editor
             return string.Equals(dungeon, "GreyMaze", StringComparison.OrdinalIgnoreCase);
         }
 
+        static bool IsPearon(string dungeon)
+        {
+            return string.Equals(dungeon, "Pearon", StringComparison.OrdinalIgnoreCase);
+        }
+
         static bool IsPaleGreyMazePreview(string dungeon, string materialName)
         {
             if (!IsGreyMaze(dungeon) || string.IsNullOrEmpty(materialName)) return false;
@@ -715,8 +721,10 @@ namespace DungeonImport.Editor
                 }
                 if (float.IsNaN(floorTop) && have) floorTop = b.min.y;
 
-                lights += AddAuthoredLights(inst, authoredById);
-                lights += AddBrazierLights(inst, floorTop, dungeon);
+                int authored = AddAuthoredLights(inst, authoredById, dungeon);
+                lights += authored;
+                if (authored == 0)
+                    lights += AddBrazierLights(inst, floorTop, dungeon);
 
                 if (!haveFirst && have)
                 {
@@ -855,7 +863,8 @@ namespace DungeonImport.Editor
             return map;
         }
 
-        static int AddAuthoredLights(GameObject instance, Dictionary<string, Dictionary<string, object>> authoredById)
+        static int AddAuthoredLights(GameObject instance, Dictionary<string, Dictionary<string, object>> authoredById,
+            string dungeon = null)
         {
             if (authoredById == null) return 0;
             if (!authoredById.TryGetValue(PrefabToPackageId(instance.name), out var man)) return 0;
@@ -881,8 +890,8 @@ namespace DungeonImport.Editor
                 l.range = ToF(a.TryGetValue("range", out var rv) ? rv : 8);
                 // Client GreyMaze lamps are 3–5 unit pools. Mid-room preview cameras
                 // sit outside that, so the dungeon reads as ambient-only. Stretch
-                // the falloff so the authored colour actually reaches the walls.
-                if (l.type == LightType.Point)
+                // the falloff for GreyMaze only; other dungeons keep authored range.
+                if (l.type == LightType.Point && IsGreyMaze(dungeon))
                     l.range = Mathf.Max(l.range * 3.5f, 14f);
                 l.spotAngle = ToF(a.TryGetValue("spotAngle", out var sv) ? sv : 30);
                 l.innerSpotAngle = ToF(a.TryGetValue("innerSpotAngle", out var isv) ? isv : 0);
@@ -942,37 +951,60 @@ namespace DungeonImport.Editor
             string dungeon = null)
         {
             bool grey = IsGreyMaze(dungeon);
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.660f, 0.726f, 0.774f, 1f);
-            RenderSettings.fogDensity = 0.01f;
+            bool pearon = IsPearon(dungeon);
 
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            // GreyMaze plaster is paler than Gothic stone; keep the same hue
-            // ratios but a bit lower so the authored cool lamps can read.
-            RenderSettings.ambientSkyColor = grey
-                ? new Color(0.140f, 0.150f, 0.172f) : new Color(0.204f, 0.218f, 0.248f);
-            RenderSettings.ambientEquatorColor = grey
-                ? new Color(0.075f, 0.082f, 0.090f) : new Color(0.110f, 0.120f, 0.128f);
-            RenderSettings.ambientGroundColor = grey
-                ? new Color(0.032f, 0.030f, 0.026f) : new Color(0.045f, 0.041f, 0.034f);
-            RenderSettings.ambientIntensity = 1f;
-            RenderSettings.subtractiveShadowColor = new Color(0.420f, 0.478f, 0.627f);
-            RenderSettings.skybox = null;
+            if (pearon)
+            {
+                // Fog matches shipped catacomb_1_1.unity; no sun. The in-game ambient also depends
+                // on runtime globals that were not extracted, so this flat colour is tuned by eye
+                // against in-game captures.
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.fogStartDistance = 10f;
+                RenderSettings.fogEndDistance = 45f;
+                RenderSettings.fogColor = new Color(0.188f, 0.107f, 0.043f, 1f);
 
-            var lightGo = new GameObject("Directional Light");
-            SceneManager.MoveGameObjectToScene(lightGo, scene);
-            var light = lightGo.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.color = new Color(0.82f, 0.87f, 1f);
-            light.intensity = 0.28f;
-            // GreyMaze rooms are closed shells. Soft shadows from a sun outside put every
-            // interior face in the umbra, so N·L never shows and the dir light looks dead.
-            light.shadows = grey ? LightShadows.None : LightShadows.Soft;
-            light.shadowStrength = 0.8f;
-            light.bounceIntensity = 0f;
-            lightGo.transform.rotation = Quaternion.Euler(52f, 205f, 0f);
-            RenderSettings.sun = light;
+                RenderSettings.ambientMode = AmbientMode.Flat;
+                RenderSettings.ambientLight = new Color(0.40f, 0.50f, 0.68f);
+                RenderSettings.ambientIntensity = 1f;
+                RenderSettings.subtractiveShadowColor = new Color(0.420f, 0.478f, 0.627f);
+                RenderSettings.skybox = null;
+                RenderSettings.sun = null;
+            }
+            else
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.ExponentialSquared;
+                RenderSettings.fogColor = new Color(0.660f, 0.726f, 0.774f, 1f);
+                RenderSettings.fogDensity = 0.01f;
+
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                // GreyMaze plaster is paler than Gothic stone; keep the same hue
+                // ratios but a bit lower so the authored cool lamps can read.
+                RenderSettings.ambientSkyColor = grey
+                    ? new Color(0.140f, 0.150f, 0.172f) : new Color(0.204f, 0.218f, 0.248f);
+                RenderSettings.ambientEquatorColor = grey
+                    ? new Color(0.075f, 0.082f, 0.090f) : new Color(0.110f, 0.120f, 0.128f);
+                RenderSettings.ambientGroundColor = grey
+                    ? new Color(0.032f, 0.030f, 0.026f) : new Color(0.045f, 0.041f, 0.034f);
+                RenderSettings.ambientIntensity = 1f;
+                RenderSettings.subtractiveShadowColor = new Color(0.420f, 0.478f, 0.627f);
+                RenderSettings.skybox = null;
+
+                var lightGo = new GameObject("Directional Light");
+                SceneManager.MoveGameObjectToScene(lightGo, scene);
+                var light = lightGo.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.color = new Color(0.82f, 0.87f, 1f);
+                light.intensity = 0.28f;
+                // GreyMaze rooms are closed shells. Soft shadows from a sun outside put every
+                // interior face in the umbra, so N·L never shows and the dir light looks dead.
+                light.shadows = grey ? LightShadows.None : LightShadows.Soft;
+                light.shadowStrength = 0.8f;
+                light.bounceIntensity = 0f;
+                lightGo.transform.rotation = Quaternion.Euler(52f, 205f, 0f);
+                RenderSettings.sun = light;
+            }
 
             var camGo = new GameObject("Main Camera");
             SceneManager.MoveGameObjectToScene(camGo, scene);
@@ -983,7 +1015,12 @@ namespace DungeonImport.Editor
             cam.allowHDR = true;
             cam.nearClipPlane = 0.1f;
             cam.farClipPlane = 800f;
+            var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
+            camData.renderPostProcessing = true;
             camGo.AddComponent<AudioListener>();
+
+            if (!string.IsNullOrEmpty(dungeon))
+                BuildPostFXVolume(scene, dungeon);
 
             if (haveBounds)
             {
@@ -1000,6 +1037,49 @@ namespace DungeonImport.Editor
                     eyeY,
                     bounds.center.z - bounds.extents.z * 0.18f));
             }
+        }
+
+        static void BuildPostFXVolume(Scene scene, string dungeon)
+        {
+            string settingsDir = $"Assets/Worlds/{dungeon}/Settings";
+            EnsureFolder(settingsDir);
+            string profilePath = $"{settingsDir}/{dungeon}_VolumeProfile.asset";
+
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(profile, profilePath);
+            }
+            for (int i = profile.components.Count - 1; i >= 0; i--)
+            {
+                if (profile.components[i] != null)
+                    UnityEngine.Object.DestroyImmediate(profile.components[i], true);
+            }
+            profile.components.Clear();
+
+            var tone = profile.Add<Tonemapping>(true);
+            tone.mode.overrideState = true;
+            tone.mode.value = TonemappingMode.Neutral;
+            AssetDatabase.AddObjectToAsset(tone, profile);
+
+            var bloom = profile.Add<Bloom>(true);
+            bloom.threshold.overrideState = true;
+            bloom.threshold.value = 1.0f;
+            bloom.intensity.overrideState = true;
+            bloom.intensity.value = 0.25f;
+            AssetDatabase.AddObjectToAsset(bloom, profile);
+
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+
+            var volGo = new GameObject("Global Volume");
+            SceneManager.MoveGameObjectToScene(volGo, scene);
+            var vol = volGo.AddComponent<Volume>();
+            vol.isGlobal = true;
+            vol.priority = 0f;
+            vol.weight = 1f;
+            vol.sharedProfile = profile;
         }
 
         static void EnsureFolder(string path)
