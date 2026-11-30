@@ -1,0 +1,464 @@
+{
+ "name": "MMN/FX/FX_Monster_GiantTree",
+ "source": {
+  "blob": "AssetPackages/Starter/0018.blob",
+  "chunk": 78,
+  "pathID": 4109130369033924942
+ },
+ "customEditor": "",
+ "fallback": "",
+ "properties": [
+  {
+   "name": "_MainTex",
+   "description": "MainTex",
+   "type": "Texture",
+   "flags": 0,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "texDim": "2D",
+   "defaultTextureName": "white"
+  },
+  {
+   "name": "_DataTex",
+   "description": "DataTex",
+   "type": "Texture",
+   "flags": 0,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "texDim": "2D",
+   "defaultTextureName": "black"
+  },
+  {
+   "name": "_BlinkMode",
+   "description": "Use Blink",
+   "type": "Float",
+   "flags": 0,
+   "attributes": [
+    "Toggle"
+   ],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_ShadowMode",
+   "description": "Use Shadow",
+   "type": "Float",
+   "flags": 0,
+   "attributes": [
+    "Toggle"
+   ],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_Cutoff",
+   "description": "Blink Animation",
+   "type": "Range",
+   "flags": 0,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "_Jittering",
+   "description": "Use Jittering",
+   "type": "Float",
+   "flags": 0,
+   "attributes": [
+    "Header(Jitter Options)",
+    "Space(10)",
+    "Toggle"
+   ],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_JitterStrength",
+   "description": "Jitter Strength",
+   "type": "Range",
+   "flags": 0,
+   "attributes": [],
+   "default": [
+    0.119,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "_RandomSeed",
+   "description": "Jitter Random Seed",
+   "type": "Range",
+   "flags": 0,
+   "attributes": [],
+   "default": [
+    0.254,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "_Speed",
+   "description": "Jitter Speed",
+   "type": "Range",
+   "flags": 0,
+   "attributes": [],
+   "default": [
+    0.1,
+    0.0,
+    1.0,
+    0.0
+   ],
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "_CharacterPositionAndHeadHeight",
+   "description": "xyz: position, w: head height",
+   "type": "Vector",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_CharacterHeadDirection",
+   "description": "xyz: direction, w: reserved",
+   "type": "Vector",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "_CharacterHeadPosition",
+   "description": "xyz: head world position, w: reserved",
+   "type": "Vector",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_CharacterReceiveShadow",
+   "description": "x: top, y: bottom",
+   "type": "Vector",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_HalftoneClip",
+   "description": "_HalftoneClip",
+   "type": "Float",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_CustomLightMode",
+   "description": "_CustomLightMode",
+   "type": "Float",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_CustomLightDirection",
+   "description": "_CustomLightDirection",
+   "type": "Vector",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    -1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_CustomLightColor",
+   "description": "_CustomLightColor",
+   "type": "Color",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "_CustomGIColor",
+   "description": "_CustomGIColor",
+   "type": "Color",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.768,
+    0.827,
+    0.854,
+    1.0
+   ]
+  },
+  {
+   "name": "_EffectTint",
+   "description": "_EffectTint",
+   "type": "Color",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_InnerGlow",
+   "description": "_InnerGlow",
+   "type": "Float",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_InnerGlowPower",
+   "description": "_InnerGlowPower",
+   "type": "Float",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_InnerGlowColor",
+   "description": "_InnerGlowColor",
+   "type": "Color",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "_EffectAlphaValue",
+   "description": "_EffectAlphaValue",
+   "type": "Float",
+   "flags": 1,
+   "attributes": [],
+   "default": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "subShaders": [
+  {
+   "lod": 300,
+   "tags": {
+    "QUEUE": "Geometry",
+    "RenderPipeline": "UniversalPipeline",
+    "RenderType": "Opaque"
+   },
+   "passes": [
+    {
+     "name": "Unlit",
+     "type": 0,
+     "useName": "",
+     "tags": {
+      "LIGHTMODE": "UniversalForward",
+      "QUEUE": "Geometry",
+      "RenderPipeline": "UniversalPipeline",
+      "RenderType": "Opaque"
+     },
+     "stateName": "Unlit",
+     "states": {
+      "rtBlend0": {
+       "srcBlend": 1.0,
+       "destBlend": 0.0,
+       "srcBlendAlpha": 1.0,
+       "destBlendAlpha": 0.0,
+       "blendOp": 0.0,
+       "blendOpAlpha": 0.0,
+       "colMask": 15.0
+      },
+      "rtBlend1": {
+       "srcBlend": 1.0,
+       "destBlend": 0.0,
+       "srcBlendAlpha": 1.0,
+       "destBlendAlpha": 0.0,
+       "blendOp": 0.0,
+       "blendOpAlpha": 0.0,
+       "colMask": 15.0
+      },
+      "rtSeparateBlend": 0.0,
+      "zTest": 4.0,
+      "zWrite": 1.0,
+      "culling": 2.0,
+      "offsetFactor": 0.0,
+      "offsetUnits": 0.0,
+      "alphaToMask": 0.0,
+      "stencilOp": {
+       "pass_": 0.0,
+       "fail": 0.0,
+       "zFail": 0.0,
+       "comp": 8.0
+      },
+      "stencilRef": 0.0,
+      "stencilReadMask": 255.0,
+      "stencilWriteMask": 255.0,
+      "fogMode": -1.0,
+      "lighting": 0.0
+     },
+     "programs": [],
+     "gpuProgramTypes": []
+    }
+   ]
+  },
+  {
+   "lod": 100,
+   "tags": {
+    "QUEUE": "Geometry",
+    "RenderPipeline": "UniversalPipeline",
+    "RenderType": "Opaque"
+   },
+   "passes": [
+    {
+     "name": "Unlit",
+     "type": 0,
+     "useName": "",
+     "tags": {
+      "QUEUE": "Geometry",
+      "RenderPipeline": "UniversalPipeline",
+      "RenderType": "Opaque"
+     },
+     "stateName": "Unlit",
+     "states": {
+      "rtBlend0": {
+       "srcBlend": 1.0,
+       "destBlend": 0.0,
+       "srcBlendAlpha": 1.0,
+       "destBlendAlpha": 0.0,
+       "blendOp": 0.0,
+       "blendOpAlpha": 0.0,
+       "colMask": 15.0
+      },
+      "rtBlend1": {
+       "srcBlend": 1.0,
+       "destBlend": 0.0,
+       "srcBlendAlpha": 1.0,
+       "destBlendAlpha": 0.0,
+       "blendOp": 0.0,
+       "blendOpAlpha": 0.0,
+       "colMask": 15.0
+      },
+      "rtSeparateBlend": 0.0,
+      "zTest": 4.0,
+      "zWrite": 1.0,
+      "culling": 2.0,
+      "offsetFactor": 0.0,
+      "offsetUnits": 0.0,
+      "alphaToMask": 0.0,
+      "stencilOp": {
+       "pass_": 0.0,
+       "fail": 0.0,
+       "zFail": 0.0,
+       "comp": 8.0
+      },
+      "stencilRef": 0.0,
+      "stencilReadMask": 255.0,
+      "stencilWriteMask": 255.0,
+      "fogMode": -1.0,
+      "lighting": 0.0
+     },
+     "programs": [],
+     "gpuProgramTypes": []
+    }
+   ]
+  }
+ ]
+}
