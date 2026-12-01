@@ -8,11 +8,12 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: FX_IceMage_Ice_01
-  m_Shader: {fileID: 4800000, guid: 1e5d0249557201048a1926b88b902c59, type: 3}
+  m_Shader: {fileID: 4800000, guid: fbc1d35217ef94e4c903b6d46925968c, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords: []
+  m_InvalidKeywords:
+  - _NOISETEX
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -27,6 +28,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: 462a4c94c63eb7346951b10263a316f3, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: -0.05, y: 0}
+    - _NoiseTex:
+        m_Texture: {fileID: 2800000, guid: 9015ee35e8e6f2f4895bd75751ad95e4, type: 3}
+        m_Scale: {x: 0.4, y: 0.4}
+        m_Offset: {x: 0, y: 0}
     - _texcoord:
         m_Texture: {fileID: 0}
         m_Scale: {x: 1, y: 1}
@@ -36,6 +41,8 @@ Material:
     - _AlphaCutoff: 0.5
     - _BlendDst: 10
     - _BlendSrc: 5
+    - _Color_Offset: 0.07
+    - _Color_Range: 1.38
     - _CullMode: 0
     - _Day_Alpha: 0
     - _EffectAlpha: 1
@@ -52,6 +59,7 @@ Material:
     - _Raycast: 0
     - _RaycastHarftoneClip: 0
     - _RaycastMinimumAlpha: 0
+    - _RimPower: 1
     - _SoftParticle: 0
     - _SoftParticleFadeOutRange: 1
     - _SoftParticleFarFadeDistance: 1
@@ -61,8 +69,12 @@ Material:
     - _Use_G_Channel_Alpha: 0
     - _ZTest: 4
     m_Colors:
+    - _Base_Color: {r: 2.018868, g: 3.7869751, b: 4, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _MainColor: {r: 0.88235295, g: 0.99607843, b: 1, a: 1}
     - _NearPlaneAlphaEdge: {r: 0.1, g: 1, b: 2, a: 4}
     - _NearPlaneDirectionValue: {r: 0, g: 0.5, b: 0, a: 0}
+    - _RimColor: {r: 0.62816197, g: 1.7615846, b: 2.6082377, a: 1}
+    - _Sub_Color: {r: 0, g: 0.24993883, b: 0.8018868, a: 1}
   m_BuildTextureStacks: []

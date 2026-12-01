@@ -74,10 +74,50 @@ namespace FX.Editor
             ImportPackages(PreviewFxIds, EnvCatalog);
         }
 
-        [MenuItem("MMN/FX/2. Import Class FX (Fire Mage)")]
+        [MenuItem("MMN/FX/2. Import Class FX/0 Common (hit, buff)")]
+        public static void ImportClassFxCommon() => ImportClassBatch("1_effect/character/0_common/");
+
+        [MenuItem("MMN/FX/2. Import Class FX/1 Warrior")]
+        public static void ImportClassFxWarrior() => ImportClassBatch("1_effect/character/class/1_warrior/");
+
+        [MenuItem("MMN/FX/2. Import Class FX/2 Rogue")]
+        public static void ImportClassFxRogue() => ImportClassBatch("1_effect/character/class/2_rogue/");
+
+        [MenuItem("MMN/FX/2. Import Class FX/3 Archer")]
+        public static void ImportClassFxArcher() => ImportClassBatch("1_effect/character/class/3_archer/");
+
+        [MenuItem("MMN/FX/2. Import Class FX/4 Mage")]
+        public static void ImportClassFxMage() => ImportClassBatch("1_effect/character/class/4_mage/");
+
+        [MenuItem("MMN/FX/2. Import Class FX/5 Healer")]
+        public static void ImportClassFxHealer() => ImportClassBatch("1_effect/character/class/5_healer/");
+
+        [MenuItem("MMN/FX/2. Import Class FX/6 Bard")]
+        public static void ImportClassFxBard() => ImportClassBatch("1_effect/character/class/6_bard/");
+
+        [MenuItem("MMN/FX/2. Import Class FX/All (slow)")]
         public static void ImportClassFx()
         {
             ImportPackages(null, ClassCatalog);
+        }
+
+        static void ImportClassBatch(string idPrefix)
+        {
+            if (!File.Exists(ClassCatalog))
+            {
+                Debug.LogError($"[FX] missing {ClassCatalog} - run extract_fx_class.py --merge-catalogs first");
+                return;
+            }
+            var catalog = MiniJson.Deserialize(File.ReadAllText(ClassCatalog, Encoding.UTF8)) as Dictionary<string, object>;
+            var ids = (Get<List<object>>(catalog, "packages") ?? new List<object>())
+                .OfType<Dictionary<string, object>>()
+                .Select(p => Get<string>(p, "id"))
+                .Where(id => id != null && id.StartsWith(idPrefix, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            Debug.Log($"[FX] class batch {idPrefix}: {ids.Length} packages");
+            if (ids.Length == 0)
+                return;
+            ImportPackages(ids, ClassCatalog);
         }
 
         [MenuItem("MMN/FX/2b. Reimport Fire Mage Preview FX")]
@@ -1433,7 +1473,7 @@ namespace FX.Editor
                     if (keys == null || keys.Count == 0) continue;
                     AnimationUtility.SetEditorCurve(clip,
                         EditorCurveBinding.FloatCurve(rel, typeof(Transform), property + "." + kv.Key),
-                        KeysToCurve(keys));
+                        DropNonIncreasingKeys(KeysToCurve(keys), $"{clip.name}:{rel}.{property}.{kv.Key}"));
                 }
             }
 
@@ -1447,6 +1487,20 @@ namespace FX.Editor
             }
             AnimationUtility.SetAnimationClipSettings(clip, settings);
             return clip;
+        }
+
+        // SetEditorCurve asserts (dx != 0) on keys that share a time.
+        static AnimationCurve DropNonIncreasingKeys(AnimationCurve curve, string label)
+        {
+            var keys = curve.keys;
+            var kept = new List<Keyframe>(keys.Length);
+            foreach (var k in keys)
+                if (kept.Count == 0 || k.time > kept[kept.Count - 1].time)
+                    kept.Add(k);
+            if (kept.Count == keys.Length)
+                return curve;
+            Debug.LogWarning($"[FX] {label}: dropped {keys.Length - kept.Count} keys with non-increasing time");
+            return new AnimationCurve(kept.ToArray());
         }
 
         static void HoldClipTo(AnimationClip clip, float time)
