@@ -1405,23 +1405,33 @@ namespace FX.Editor
                 list.Add(clip);
             }
 
+            var ctrlClips = new Dictionary<string, string>();
             foreach (var kv in byHost)
             {
                 var hostGo = goByPid[kv.Key];
                 AnimationClip first = null;
+                string firstPath = null;
                 foreach (var src in kv.Value)
                 {
                     var clip = CreateAnimationClip(src, goByPid);
                     if (clip == null) continue;
                     string clipPath = $"{animRoot}/{Sanitize(clip.name)}.anim";
                     AssetDatabase.CreateAsset(clip, clipPath);
-                    if (first == null) first = AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
+                    if (first == null)
+                    {
+                        first = AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath);
+                        firstPath = clipPath;
+                    }
                 }
                 if (first == null) continue;
                 var animator = hostGo.GetComponent<Animator>();
                 if (animator == null)
                     animator = hostGo.AddComponent<Animator>();
                 string ctrlPath = $"{animRoot}/{Sanitize(hostGo.name)}.controller";
+                // Same-named hosts playing different clips each need their own controller.
+                for (int n = 2; ctrlClips.TryGetValue(ctrlPath, out var usedClip) && usedClip != firstPath; n++)
+                    ctrlPath = $"{animRoot}/{Sanitize(hostGo.name)}_{n}.controller";
+                ctrlClips[ctrlPath] = firstPath;
                 AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ctrlPath);
                 if (controller == null)
                     controller = AnimatorController.CreateAnimatorControllerAtPathWithClip(ctrlPath, first);
@@ -1456,6 +1466,8 @@ namespace FX.Editor
                 if (b == null) continue;
                 string property = Get<string>(b, "property");
                 if (string.IsNullOrEmpty(property)) continue;
+                Type curveType = CurveType(Get<string>(b, "type"));
+                if (curveType == null) continue;
                 GameObject target = null;
                 long tpid = ToL(b.TryGetValue("targetPathID", out var tp) ? tp : null);
                 if (tpid != 0) goByPid.TryGetValue(tpid, out target);
@@ -1471,9 +1483,11 @@ namespace FX.Editor
                 {
                     var keys = kv.Value as List<object>;
                     if (keys == null || keys.Count == 0) continue;
+                    // Single-float bindings (m_IsActive, material floats) use an empty axis key.
+                    string curveName = kv.Key.Length == 0 ? property : property + "." + kv.Key;
                     AnimationUtility.SetEditorCurve(clip,
-                        EditorCurveBinding.FloatCurve(rel, typeof(Transform), property + "." + kv.Key),
-                        DropNonIncreasingKeys(KeysToCurve(keys), $"{clip.name}:{rel}.{property}.{kv.Key}"));
+                        EditorCurveBinding.FloatCurve(rel, curveType, curveName),
+                        DropNonIncreasingKeys(KeysToCurve(keys), $"{clip.name}:{rel}.{curveName}"));
                 }
             }
 
@@ -1487,6 +1501,22 @@ namespace FX.Editor
             }
             AnimationUtility.SetAnimationClipSettings(clip, settings);
             return clip;
+        }
+
+        // Binding "type" from the export; absent for Transform curves.
+        static Type CurveType(string name)
+        {
+            switch (name)
+            {
+                case null: return typeof(Transform);
+                case "GameObject": return typeof(GameObject);
+                case "MeshRenderer": return typeof(MeshRenderer);
+                case "SkinnedMeshRenderer": return typeof(SkinnedMeshRenderer);
+                case "ParticleSystemRenderer": return typeof(ParticleSystemRenderer);
+                case "TrailRenderer": return typeof(TrailRenderer);
+                case "LineRenderer": return typeof(LineRenderer);
+                default: return null;
+            }
         }
 
         // SetEditorCurve asserts (dx != 0) on keys that share a time.
