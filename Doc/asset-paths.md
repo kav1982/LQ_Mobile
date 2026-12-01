@@ -91,7 +91,9 @@ FX/
 - 空的职业/天赋目录是占位，导入时往对应路径写，不要新建另一套 `class/warrior` 之类的名字。
 - 预览场景只放 `FX/Scene/`：`FX_TestEnvironment`、`FX_TestClassFire`、`FX_TestWater`。不要再开 `Assets/WaterFX/` 这类平行展示包。
 
-导入菜单：`MMN / FX / 1. Import Environment FX`、`MMN / FX / 2. Import Class FX (Fire Mage)`。
+导入菜单：`MMN / FX / 1. Import Environment FX`、`MMN / FX / 2. Import Class FX / {0 Common … 6 Bard}`（按职业分批；`All (slow)` 一次导入全部）。
+
+职业预览菜单：`MMN / FX / 2d. Build Class Preview Scene / {0 Common … 6 Bard}`。扫描已导入的 prefab（跳过 `_lod1` / `_lod2`），每个目录一个网格场景（职业根目录为 `_root`，各天赋目录各一个，`0_common` 为 `hit`、`buff`），输出到 `FX/Scene/FX_Preview/<职业>/<目录>.unity`；场景根节点挂 `FXAutoReplay`，Play 模式下每 3 秒重播。
 
 ## MMN Shaders
 

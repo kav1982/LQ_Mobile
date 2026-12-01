@@ -18,11 +18,12 @@ Original paths from `assets/patchableassets/fx/`.
   - `catalog.json` from `appdata/_re_work/extract_fx_environment.py`
   - `catalog_class.json` from `appdata/_re_work/extract_fx_class.py`
 
-Talent folders other than `4_mage/mage_fire` are empty placeholders; import writes into the matching original path.
+`catalog_class.json` covers all 6 classes / 15 talents plus `0_common` hit/buff; import writes into the matching original path.
 
 Preview scenes in `Scene/`: `FX_TestEnvironment`, `FX_TestClassFire`, `FX_TestWater`.
 
 Import menu:
 
 - **MMN / FX / 1. Import Environment FX**
-- **MMN / FX / 2. Import Class FX (Fire Mage)**
+- **MMN / FX / 2. Import Class FX / 0 Common … 6 Bard** (one batch per class; `All (slow)` imports everything)
+- **MMN / FX / 2d. Build Class Preview Scene / 0 Common … 6 Bard**: one grid scene per folder of imported prefabs (class root → `_root`, each talent, `0_common` hit / buff), LOD variants skipped, written to `Scene/FX_Preview/<class>/<folder>.unity`. `FXAutoReplay` on the scene root replays the FX every 3 s in Play mode.
