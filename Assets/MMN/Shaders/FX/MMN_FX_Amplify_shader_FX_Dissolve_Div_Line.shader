@@ -1,7 +1,17 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/FX_Dissolve_Div_Line.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/FX_Dissolve_Div_Line.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Dissolve_Div_Line.contract.json).
+// The maths is transcribed from the shipped D3D11 bytecode
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Dissolve_Div_Line.asm.txt, dumped from
+// AssetPackages/Starter/0011.blob chunk 68 after the November repack).
+// Custom1.x (TEXCOORD0.z) dissolves against main alpha * noise; Custom1.y (TEXCOORD0.w) sweeps
+// a _LineColor band across noise + _AlphaTex.g. Rim uses |N.V|, so back faces fade the same way.
+//
+// NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
+// NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
+// NOT-IMPLEMENTED: _AlphaCutoff and _EmissionColor. Both are in the property block but no
+//                  shipped variant reads them; the pass blends and never clips.
 Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Line"
 {
     Properties
@@ -69,6 +79,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Line"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -122,8 +133,8 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Line"
                 float _EffectAlpha;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 uv0 : TEXCOORD0; float4 color : COLOR; };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv0 : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float3 normalWS : TEXCOORD3; float4 color : COLOR; };
 
             Varyings vert(Attributes v)
             {
@@ -132,22 +143,43 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Line"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.uv0 = v.uv0;
                 o.color = v.color;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                half texAlpha = lerp(tex.a, tex.g, _Use_G_Channel_Alpha);
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv0.xy * _MainTex_ST.xy + _MainTex_ST.zw);
                 half3 color = lerp(tex.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha);
-                color *= _Intensity_Color;
-                half alpha = saturate(texAlpha * i.color.a * _Intensity_Alpha * saturate(_EffectAlpha));
+                half texAlpha = lerp(tex.a, tex.g, _Use_G_Channel_Alpha);
+
+                float2 noiseUV = i.uv0.xy * _NoiseTex_ST.xy + _NoiseTex_ST.zw;
+                noiseUV += MMN_FxTime() * float2(_Noise_X_Speed, _Noise_Y_Speed);
+                half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g;
+                half alphaTex = SAMPLE_TEXTURE2D(_AlphaTex, sampler_AlphaTex, i.uv0.xy * _AlphaTex_ST.xy + _AlphaTex_ST.zw).g;
+
+                // Custom1.y sweeps the line front; the band just below each whole step is the line.
+                half sweep = saturate(noise * _LineNoisePower + alphaTex + (half)i.uv0.w);
+                half onLine = _LineThickness >= 1.0h - frac(sweep) ? 1.0h : 0.0h;
+                color = lerp(color * _Intensity_Color, _LineColor.rgb, onLine);
+
+                float3 viewDirWS = normalize(_WorldSpaceCameraPos - i.positionWS);
+                half facing = min(abs(dot(normalize(i.normalWS), viewDirWS)), 1.0h);
+                half rim = min(pow(1.0h - facing, _RimPower), 1.0h);
+
+                half dissolve = (texAlpha * noise - (half)i.uv0.z) / (1.0h - (half)i.uv0.z)
+                                * i.color.a * _Intensity_Alpha * (1.0h - floor(sweep));
+                half alpha = saturate(dissolve * rim + onLine) * saturate(_EffectAlpha);
+
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

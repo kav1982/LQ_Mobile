@@ -1,7 +1,16 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/FX_Default_Rim.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/FX_Default_Rim.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Default_Rim.contract.json).
+// The maths is transcribed from the shipped D3D11 bytecode
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Default_Rim.asm.txt, dumped from
+// AssetPackages/Starter/0011.blob chunk 59 after the November repack).
+// The rim term is added after _Intensity_Color and does not touch alpha.
+//
+// NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
+// NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
+// NOT-IMPLEMENTED: _AlphaCutoff and _EmissionColor. Both are in the property block but no
+//                  shipped variant reads them; the pass blends and never clips.
 Shader "MMN/FX/Amplify shader/FX_Default_Rim"
 {
     Properties
@@ -67,6 +76,7 @@ Shader "MMN/FX/Amplify shader/FX_Default_Rim"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -115,33 +125,45 @@ Shader "MMN/FX/Amplify shader/FX_Default_Rim"
                 float _EffectAlpha;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 uv0 : TEXCOORD0; float4 color : COLOR; };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv0 : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float3 normalWS : TEXCOORD3; float4 color : COLOR; };
 
             Varyings vert(Attributes v)
             {
                 Varyings o = (Varyings)0;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz + v.normalOS * _VertexOffset);
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.uv0 = v.uv0;
                 o.color = v.color;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                float2 mainUV = i.uv0.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+                mainUV.y += mainUV.x * _Twist;
+                mainUV += MMN_FxTime() * float2(_XSpeed, _YSpeed);
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV);
+
+                half3 color = lerp(tex.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha) * _MainColor.rgb;
                 half texAlpha = lerp(tex.a, tex.g, _Use_G_Channel_Alpha);
-                half3 color = lerp(tex.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha);
-                color *= _Intensity_Color;
-                color *= _MainColor.rgb;
-                half alpha = saturate(texAlpha * i.color.a * _Intensity_Alpha * saturate(_EffectAlpha));
+
+                float3 viewDirWS = normalize(_WorldSpaceCameraPos - i.positionWS);
+                half rim = min(pow(1.0h - saturate(dot(normalize(i.normalWS), viewDirWS)), _RimPower), 1.0h);
+                color = color * _Intensity_Color + rim * _RimColor.rgb * _RimColor.a;
+
+                half alpha = saturate(texAlpha * _Intensity_Alpha * i.color.a) * saturate(_EffectAlpha);
+
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

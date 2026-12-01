@@ -1,7 +1,18 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/FX_Dissolve_Div_Panning_2CVertexOffset_2.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/FX_Dissolve_Div_Panning_2CVertexOffset_2.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Dissolve_Div_Panning_2CVertexOffset_2.contract.json).
+// The maths is transcribed from the shipped D3D11 bytecode
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Dissolve_Div_Panning_2CVertexOffset_2.asm.txt,
+// dumped from AssetPackages/Starter/0011.blob chunk 73 after the November repack).
+// Despite the property headers, colour and alpha come from _MaskTex while the panned
+// _MainTex.g drives the dissolve and the Custom1.y normal push. With Use_G_Channel_Alpha
+// the vertex push reads _MaskTex.r (otherwise .g); both quirks are kept.
+//
+// NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
+// NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
+// NOT-IMPLEMENTED: _AlphaCutoff and _EmissionColor. Both are in the property block but no
+//                  shipped variant reads them; the pass blends and never clips.
 Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Panning_2CVertexOffset_2"
 {
     Properties
@@ -73,6 +84,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Panning_2CVertexOffset_2"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -129,33 +141,57 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Panning_2CVertexOffset_2"
                 float _EffectAlpha;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 uv0 : TEXCOORD0; float4 color : COLOR; };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv0 : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+
+            float2 MainPanUV(float2 uv)
+            {
+                return uv * _MainTex_ST.xy + _MainTex_ST.zw + MMN_FxTime() * float2(_Main_X_Speed, _Main_Y_Speed);
+            }
 
             Varyings vert(Attributes v)
             {
+                float panned = SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, MainPanUV(v.uv0.xy), 0).g;
+                float4 maskV = SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_MaskTex, v.uv0.xy * _MaskTex_ST.xy + _MaskTex_ST.zw, 0);
+                float push = panned * lerp(maskV.g, maskV.r, _Use_G_Channel_Alpha1);
+                float3 positionOS = v.positionOS.xyz + push * v.normalOS * v.uv0.w;
+
                 Varyings o = (Varyings)0;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                VertexPositionInputs p = GetVertexPositionInputs(positionOS);
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                o.uv0 = v.uv0;
                 o.color = v.color;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                half texAlpha = tex.a;
-                half3 color = tex.rgb * i.color.rgb;
-                color *= _Intensity_Color;
-                color *= _MainColor.rgb;
-                half alpha = saturate(texAlpha * i.color.a * _Intensity_Alpha * saturate(_EffectAlpha));
+                // _MaskTex carries the colour and alpha; _MainTex.g only pans the dissolve.
+                half4 mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, i.uv0.xy * _MaskTex_ST.xy + _MaskTex_ST.zw);
+                half maskAlpha = lerp(mask.a, mask.g, _Use_G_Channel_Alpha1);
+                half panned = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, MainPanUV(i.uv0.xy)).g;
+
+                half dissolved = maskAlpha * panned - (half)i.uv0.z;
+                half gradation = saturate((lerp(dissolved, (half)i.uv0.x, _ColorGradation) + _Color_Offset) * _Color_Range);
+                half4 tint = lerp(_MainColor, _SubColor, gradation);
+
+                half3 color = lerp(mask.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha1) * tint.rgb;
+                float2 subUV = i.uv0.xy * _SubTex_ST.xy + _SubTex_ST.zw + MMN_FxTime() * float2(_Sub_X_Speed, _Sub_Y_Speed);
+                half sub = SAMPLE_TEXTURE2D(_SubTex, sampler_SubTex, subUV).r;
+                color = color * _Intensity_Color + pow(abs(sub), _Sub_Range) * tint.rgb * _Sub_Pow;
+
+                half alpha = saturate(dissolved / (1.0h - (half)i.uv0.z) * _Intensity_Alpha)
+                           * i.color.a * tint.a * saturate(_EffectAlpha);
+
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

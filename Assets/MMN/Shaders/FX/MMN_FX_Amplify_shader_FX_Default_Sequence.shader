@@ -1,7 +1,18 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/FX_Default_Sequence.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/FX_Default_Sequence.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Default_Sequence.contract.json).
+// The fragment maths is transcribed from the shipped D3D11 bytecode
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Default_Sequence.asm.txt, dumped from
+// AssetPackages/0263.blob chunk 49 after the November repack moved it out of 0387.blob).
+// _MainTex is channel-packed: R / G / B are masks that pick _RChannels / _GChannels /
+// _BChannels, and their sum is the shape. The texture alpha is never read.
+// Custom1.x is the dissolve threshold (TEXCOORD0.z), subtracted from the noise G channel.
+//
+// NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
+// NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
+// NOT-IMPLEMENTED: _AlphaCutoff and _EmissionColor. Both are in the property block but no
+//                  shipped variant reads them; the pass blends and never clips.
 Shader "MMN/FX/Amplify shader/FX_Default_Sequence"
 {
     Properties
@@ -66,6 +77,7 @@ Shader "MMN/FX/Amplify shader/FX_Default_Sequence"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -115,8 +127,8 @@ Shader "MMN/FX/Amplify shader/FX_Default_Sequence"
                 float _EffectAlpha;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float4 uv0 : TEXCOORD0; float4 color : COLOR; };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv0 : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
 
             Varyings vert(Attributes v)
             {
@@ -125,22 +137,35 @@ Shader "MMN/FX/Amplify shader/FX_Default_Sequence"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                o.uv0 = v.uv0;
                 o.color = v.color;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                half texAlpha = tex.a;
-                half3 color = tex.rgb * i.color.rgb;
-                color *= _Intensity_Color;
-                half alpha = saturate(texAlpha * i.color.a * _Intensity_Alpha * saturate(_EffectAlpha));
+                float2 mainUV = i.uv0.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+                half3 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV).rgb;
+
+                half3 channelColor = lerp(_GChannels.rgb, _RChannels.rgb, tex.r);
+                channelColor = lerp(_BChannels.rgb, channelColor, tex.g);
+                half3 color = channelColor * i.color.rgb * _Intensity_Color;
+
+                float2 noiseUV = i.uv0.xy * _NoiseTex_ST.xy + _NoiseTex_ST.zw;
+                noiseUV += MMN_FxTime() * float2(_Noise_X_Speed, _Noise_Y_Speed);
+                half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g;
+
+                half shape = saturate(tex.r + tex.g + tex.b);
+                half alpha = saturate(shape * (noise - (half)i.uv0.z) * _Intensity_Alpha)
+                           * i.color.a * saturate(_EffectAlpha);
+
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

@@ -1,7 +1,19 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/FX_Div_Decal_01.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/FX_Div_Decal_01.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Div_Decal_01.contract.json).
+// The maths is transcribed from the shipped D3D11 bytecode
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Div_Decal_01.asm.txt, dumped from
+// AssetPackages/0263.blob chunk 53 after the November repack).
+// A projected box decal: the scene position is rebuilt from depth, moved into the unit cube's
+// object space and textured on its XY face. The pass is tagged LightMode "Decal" and draws only
+// through the "MMN Decal" RenderObjects feature on URP-HighFidelity-Renderer.
+// _DimmingFactor / _IsControlPlayer are client globals, zero outside the game.
+//
+// NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
+// NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
+// NOT-IMPLEMENTED: _AlphaCutoff and _EmissionColor. Both are in the property block but no
+//                  shipped variant reads them; _Cutout is the threshold actually used.
 Shader "MMN/FX/Amplify shader/FX_Div_Decal_01"
 {
     Properties
@@ -74,6 +86,7 @@ Shader "MMN/FX/Amplify shader/FX_Div_Decal_01"
         Pass
         {
             Name "Unlit"
+            Tags { "LightMode" = "Decal" }
             Blend [_BlendSrc] [_BlendDst]
             BlendOp Add
             ZWrite Off
@@ -84,6 +97,7 @@ Shader "MMN/FX/Amplify shader/FX_Div_Decal_01"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -93,6 +107,9 @@ Shader "MMN/FX/Amplify shader/FX_Div_Decal_01"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_NoiseTex); SAMPLER(sampler_NoiseTex);
             TEXTURE2D(_AddNoiseTex); SAMPLER(sampler_AddNoiseTex);
+
+            float _DimmingFactor;
+            float _IsControlPlayer;
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
@@ -151,8 +168,8 @@ Shader "MMN/FX/Amplify shader/FX_Div_Decal_01"
                 float _BlendDst;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float4 uv0 : TEXCOORD0; };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv0 : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; };
 
             Varyings vert(Attributes v)
             {
@@ -161,23 +178,62 @@ Shader "MMN/FX/Amplify shader/FX_Div_Decal_01"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
-                o.color = v.color;
+                o.uv0 = v.uv0;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                half texAlpha = lerp(tex.a, tex.g, _Use_G_Channel_Alpha);
-                half3 color = lerp(tex.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha);
-                color *= _Intensity_Color;
-                color *= _MainColor.rgb;
-                half alpha = saturate(texAlpha * i.color.a * _Intensity_Alpha * saturate(_EffectAlpha));
-                alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
+                float2 screenUV = i.screenPos.xy / i.screenPos.w;
+                float3 sceneWS = ComputeWorldSpacePosition(screenUV, SampleSceneDepth(screenUV), UNITY_MATRIX_I_VP);
+                float3 box = TransformWorldToObject(sceneWS);
+                half boxMask = all(box >= -0.5) && all(box < 0.5) ? 1.0h : 0.0h;
+
+                float2 boxUV = box.xy + 0.5;
+                float2 polar = float2(length(box.xy) * 2.0, atan2(box.x, box.y) * 0.159155);
+                float t = MMN_FxTime();
+
+                // Polar scrolls run off raw _Time.y while the cartesian ones use the 1000 s saw.
+                float2 noiseTile = float2(_Noise_Tile_U, _Noise_Tile_V);
+                float2 noiseSpeed = float2(_Noise_X_Speed, _Noise_Y_Speed);
+                float2 noiseUV = lerp(boxUV * noiseTile + t * noiseSpeed,
+                                      polar * noiseTile + _Time.y * noiseSpeed, _Type);
+                half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g + _Distortion_Offset;
+
+                float2 mainUV = lerp(boxUV * float2(_Main_Tile_U, _Main_Tile_V), polar, _Type);
+                mainUV += noise * float2(_Distortion_X_Power, _Distortion_Y_Power);
+                half4 main = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV);
+
+                float2 addTile = float2(_AddNoise_Tile_U, _AddNoise_Tile_V);
+                float2 addSpeed = float2(_AddNoise_X_Speed, _AddNoise_Y_Speed);
+                float2 addUV = lerp(boxUV * addTile + t * addSpeed,
+                                    polar * addTile + _Time.y * addSpeed, _Type);
+                half addNoise = SAMPLE_TEXTURE2D(_AddNoiseTex, sampler_AddNoiseTex, addUV).g;
+                half height = addNoise * lerp(main.a, main.g, _Use_G_Channel_Alpha);
+
+                float3 viewOS = normalize(TransformWorldToObjectDir(_WorldSpaceCameraPos - i.positionWS));
+                half4 shifted = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV + viewOS.xy * height * _ParallaxScale);
+                half shiftedAlpha = lerp(shifted.a, shifted.g, _Use_G_Channel_Alpha);
+
+                half gradSource = lerp((half)i.uv0.x, (half)polar.x, _Type);
+                half gradation = saturate((lerp(shiftedAlpha, gradSource, _ColorGradation) + _Color_Offset) * _Color_Range);
+                half4 tint = lerp(_SubColor, _MainColor, gradation);
+
+                half3 color = lerp(main.rgb * tint.rgb, tint.rgb, _Use_G_Channel_Alpha)
+                            * _BaseColor.rgb * _Intensity_Color * shifted.rgb;
+                color *= 1.0h + _DimmingFactor * _IsControlPlayer;
+
+                half cutout = saturate(_Cutout);
+                half alpha = saturate((height - cutout) / (1.0001h - cutout) * _Intensity_Alpha)
+                           * tint.a * _BaseColor.a * boxMask * saturate(_EffectAlpha);
+
+                alpha *= MMN_NearPlaneFade(sceneWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

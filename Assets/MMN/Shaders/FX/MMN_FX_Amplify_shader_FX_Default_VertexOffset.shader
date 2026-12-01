@@ -1,7 +1,19 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/FX_Default_VertexOffset.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/FX_Default_VertexOffset.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Default_VertexOffset.contract.json).
+// The maths is transcribed from the shipped D3D11 bytecode
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Default_VertexOffset.asm.txt, dumped from
+// AssetPackages/Starter/0011.blob chunk 61 after the November repack).
+// _Use_VretexColor switches the vertex offset from a normal pulse to a flutter driven by
+// vertex colour B, and stops vertex colour RGB from tinting the texture. The shipped program
+// maps the world-space flutter back with the full WorldToObject matrix, translation included;
+// that is kept as-is.
+//
+// NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
+// NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
+// NOT-IMPLEMENTED: _AlphaCutoff and _EmissionColor. Both are in the property block but no
+//                  shipped variant reads them; the pass blends and never clips.
 Shader "MMN/FX/Amplify shader/FX_Default_VertexOffset"
 {
     Properties
@@ -71,6 +83,7 @@ Shader "MMN/FX/Amplify shader/FX_Default_VertexOffset"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -80,6 +93,10 @@ Shader "MMN/FX/Amplify shader/FX_Default_VertexOffset"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_MaskTex); SAMPLER(sampler_MaskTex);
             TEXTURE2D(_texcoord); SAMPLER(sampler_texcoord);
+
+            // Client time-of-day blend, 0 at night and 1 at noon. Unset outside the game, which
+            // only matters for materials that set _Day_Alpha to Only Day / Only Night.
+            float _Global_Night2Day;
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
@@ -125,33 +142,66 @@ Shader "MMN/FX/Amplify shader/FX_Default_VertexOffset"
                 float _EffectAlpha;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float4 uv0 : TEXCOORD0;
+                float4 uv1 : TEXCOORD1;
+                float4 uv2 : TEXCOORD2;
+                float4 color : COLOR;
+            };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv0 : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
 
             Varyings vert(Attributes v)
             {
+                float time = MMN_FxTime();
+
+                // Flutter: swing across the particle's travel direction (TEXCOORD1) and
+                // _VelocityVector. Vertex colour B is the per-vertex phase and damping.
+                float3 swingDir = normalize(cross(v.uv1.xyz, _VelocityVector.xyz));
+                float swing = sin((v.color.b * 2.0 - 1.0) * _SinScope * 0.1 + time * v.uv2.w) * _Threshold;
+                float3 flutterWS = swingDir * swing * lerp(1.0, _Sphereofinfluence, v.color.b);
+                float3 flutterOS = mul(unity_WorldToObject, float4(flutterWS, 1.0)).xyz;
+
+                // Pulse: push along the normal, masked by _MaskTex.g and scaled by Custom1.w.
+                float mask = SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_MaskTex, v.uv0.xy * _MaskTex_ST.xy + _MaskTex_ST.zw, 0).g;
+                float pulse = sin(v.uv0.z * 10.0 + time * _VertexOffset_Speed) * mask * _VertexOffset_Power;
+                float3 pulseOS = pulse * v.normalOS * v.uv0.w;
+
+                float3 positionOS = v.positionOS.xyz + lerp(pulseOS, flutterOS, _Use_VretexColor);
+
                 Varyings o = (Varyings)0;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                VertexPositionInputs p = GetVertexPositionInputs(positionOS);
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                o.uv0 = v.uv0;
                 o.color = v.color;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv0.xy * _MainTex_ST.xy + _MainTex_ST.zw);
+                half3 tinted = lerp(tex.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha);
+                half3 color = lerp(tinted, tex.rgb, _Use_VretexColor) * _Intensity_Color * _Color.rgb;
                 half texAlpha = lerp(tex.a, tex.g, _Use_G_Channel_Alpha);
-                half3 color = lerp(tex.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha);
-                color *= _Intensity_Color;
-                color *= _Color.rgb;
-                half alpha = saturate(texAlpha * i.color.a * _Intensity_Alpha * saturate(_EffectAlpha) * _Color.a);
+
+                // _Day_Alpha: 0 always on, 1 only during the day, 2 only at night.
+                half daylight = saturate(_Global_Night2Day);
+                half timeOfDay = lerp(1.0h, daylight, saturate(_Day_Alpha));
+                timeOfDay += saturate(_Day_Alpha - 1.0h) * (1.0h - 2.0h * timeOfDay);
+
+                half alpha = saturate(timeOfDay * texAlpha * _Intensity_Alpha * i.color.a) * saturate(_EffectAlpha);
+
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

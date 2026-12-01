@@ -1,7 +1,18 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/FX_BossArea_01.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/FX_BossArea_01.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_BossArea_01.contract.json).
+// The maths is transcribed from the shipped D3D11 bytecode
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_BossArea_01.asm.txt, dumped from
+// AssetPackages/Starter/0023.blob chunk 11 after the November repack).
+// The boss-arena wall: it bulges towards the player (_Global_pos) within _Radius and fades out
+// with distance from the player or from _WorldPivotAndRadius. Outside the game _Global_pos is
+// the origin, so the bulge and fade are measured from there. There is no _EffectAlpha.
+//
+// NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
+// NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
+// NOT-IMPLEMENTED: _AlphaCutoff and _EmissionColor. Both are in the property block but no
+//                  shipped variant reads them; the pass blends and never clips.
 Shader "MMN/FX/Amplify shader/FX_BossArea_01"
 {
     Properties
@@ -80,6 +91,7 @@ Shader "MMN/FX/Amplify shader/FX_BossArea_01"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -89,6 +101,9 @@ Shader "MMN/FX/Amplify shader/FX_BossArea_01"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_NoiseTex); SAMPLER(sampler_NoiseTex);
             TEXTURE2D(_AddNoiseTex); SAMPLER(sampler_AddNoiseTex);
+
+            // Client player-position global. Unset it stays at the origin.
+            float4 _Global_pos;
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
@@ -143,33 +158,83 @@ Shader "MMN/FX/Amplify shader/FX_BossArea_01"
                 float _CullMode;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float4 uv0 : TEXCOORD0; float4 color : COLOR; };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv0 : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+
+            float3 ObjectAxisScale()
+            {
+                return float3(length(UNITY_MATRIX_M._m00_m10_m20),
+                              length(UNITY_MATRIX_M._m01_m11_m21),
+                              length(UNITY_MATRIX_M._m02_m12_m22));
+            }
 
             Varyings vert(Attributes v)
             {
+                // Vertices within _Radius of the player bulge towards them along a half sine,
+                // zero at 5% of the radius and at the rim.
+                float3 playerWS = _Global_pos.xyz + float3(0.0, 0.9, 0.0);
+                float dist = length(playerWS - TransformObjectToWorld(v.positionOS.xyz));
+                float bulge = dist > _Radius * 0.05
+                            ? sin(saturate((dist - _Radius * 0.05) / (_Radius * 0.95)) * PI) : 0.0;
+                float3 playerOS = TransformWorldToObject(playerWS);
+                float3 toward = normalize(playerOS * float3(1.0, 0.5, 1.0) - v.positionOS.xyz * float3(1.0, 0.5, 1.0));
+                float3 positionOS = v.positionOS.xyz + toward * bulge / ObjectAxisScale();
+
                 Varyings o = (Varyings)0;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
+                VertexPositionInputs p = GetVertexPositionInputs(positionOS);
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                o.uv0 = v.uv0;
                 o.color = v.color;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                half texAlpha = lerp(tex.a, tex.g, _Use_G_Channel_Alpha);
-                half3 color = lerp(tex.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha);
-                color *= _Intensity_Color;
-                color *= _MainColor.rgb;
-                half alpha = saturate(texAlpha * i.color.a * _Intensity_Alpha);
+                float t = MMN_FxTime();
+                float3 axisScale = ObjectAxisScale();
+
+                // AddNoise U is a signed power of itself, scaled down to 1% and by the object's
+                // X scale; V is scaled by the Y scale. Both are shipped behaviour.
+                float2 addBase = i.uv0.xy * _AddNoiseTex_ST.xy + _AddNoiseTex_ST.zw;
+                float signedPow = pow(abs(addBase.x), _Noise_UV_pow) * (saturate(ceil(addBase.x)) * 2.0 - 1.0);
+                float2 addUV = float2(0.01 * signedPow * axisScale.x, addBase.y * axisScale.y)
+                             + t * float2(_AddNoise_X_Speed, _AddNoise_Y_Speed);
+
+                float2 noiseUV = i.uv0.xy * _NoiseTex_ST.xy + _NoiseTex_ST.zw + t * float2(_Noise_X_Speed, _Noise_Y_Speed);
+                half4 noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV);
+                addUV += (noise.g + _Distortion_Offset) * float2(_Distortion_X_Power, _Distortion_Y_Power) * saturate(i.uv0.w);
+                half addNoise = SAMPLE_TEXTURE2D(_AddNoiseTex, sampler_AddNoiseTex, addUV).g;
+
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv0.xy * _MainTex_ST.xy + _MainTex_ST.zw);
+                half shape = lerp(addNoise * tex.a * noise.a, addNoise * tex.g, _Use_G_Channel_Alpha);
+                half threshold = saturate((half)i.uv0.z + _DefaultValues);
+                half dissolved = shape - threshold;
+
+                half gradation = saturate((lerp(dissolved, (half)i.uv0.x, _ColorGradation) + _Color_Offset) * _Color_Range);
+                half4 tint = lerp(_SubColor, _MainColor, gradation);
+                half3 color = lerp(tex.rgb * tint.rgb, tint.rgb, _Use_G_Channel_Alpha) * _Intensity_Color * i.color.rgb;
+
+                // Fades past 5 m from the player, or with _IsWorldPivot past _WorldPivotAndRadius.w
+                // of the pivot's ground distance minus the player's distance.
+                float playerDist = length(i.positionWS - _Global_pos.xyz);
+                float pivotDist = length(_Global_pos.xz - _WorldPivotAndRadius.xz);
+                float areaDist = lerp(playerDist, pivotDist - playerDist, _IsWorldPivot);
+                float areaRadius = lerp(5.0, _WorldPivotAndRadius.w, _IsWorldPivot);
+                half area = max(1.0 - saturate((areaDist - areaRadius) / (_DistanceBias + 0.01)), _MinimumAlpha);
+                area = lerp(area, 1.0h, (half)unity_OrthoParams.w);
+
+                half alpha = saturate(saturate(dissolved / (1.0001h - threshold) * _Intensity_Alpha)
+                                      * tint.a * i.color.a * area);
+
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

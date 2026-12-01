@@ -1,7 +1,18 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/FX_Opaque.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/FX_Opaque.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Opaque.contract.json).
+// The maths is transcribed from the shipped D3D11 bytecode
+// (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Opaque.asm.txt, dumped from
+// AssetPackages/Starter/0011.blob chunk 81 after the November repack).
+// Colour is MainTex.rgb * vertex colour * _MainColor * _Intensity_Color; the texture alpha is
+// never read. _EffectAlpha fades the mesh with a 4x4 ordered screen-door clip.
+// BaseSSAOMask is a client-only LightMode; URP never draws it here.
+//
+// NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
+// NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
+// NOT-IMPLEMENTED: _AlphaCutoff and _EmissionColor. Both are in the property block but no
+//                  shipped variant reads them.
 Shader "MMN/FX/Amplify shader/FX_Opaque"
 {
     Properties
@@ -45,6 +56,49 @@ Shader "MMN/FX/Amplify shader/FX_Opaque"
             "RenderPipeline" = "UniversalPipeline"
         }
 
+        HLSLINCLUDE
+        #pragma target 4.5
+        #define MMN_FX_USE_DEPTH
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+        #include "../Include/MMN_FX_Common.hlsl"
+
+        TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
+        TEXTURE2D(_texcoord); SAMPLER(sampler_texcoord);
+
+        CBUFFER_START(UnityPerMaterial)
+            float4 _MainTex_ST;
+            float4 _texcoord_ST;
+            float4 _EmissionColor;
+            float _AlphaCutoff;
+            float _Mode;
+            float _TransitionValue;
+            float _SpawnTransition;
+            float _RaycastHarftoneClip;
+            float _RaycastMinimumAlpha;
+            float _NearPlaneAlpha;
+            float4 _NearPlaneAlphaEdge;
+            float _NearPlaneInvertDistance;
+            float _NearPlaneDirectionMode;
+            float _NearPlaneDitherMode;
+            float _LightReceive;
+            float _LightRatio;
+            float _SoftParticle;
+            float _SoftParticleNearFadeDistance;
+            float _SoftParticleFarFadeDistance;
+            float _FogReceive;
+            float _SoftParticleFadeOutRange;
+            float _Raycast;
+            float4 _NearPlaneDirectionValue;
+            float4 _MainColor;
+            float _Intensity_Color;
+            float _CullMode;
+            float _ZTest;
+            float _EffectAlpha;
+        CBUFFER_END
+        ENDHLSL
+
         Pass
         {
             Name "Unlit"
@@ -55,51 +109,20 @@ Shader "MMN/FX/Amplify shader/FX_Opaque"
             Cull [_CullMode]
 
             HLSLPROGRAM
-            #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
-            #define MMN_FX_USE_DEPTH
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "../Include/MMN_FX_Common.hlsl"
+            #pragma shader_feature_local_fragment _RAYCAST_ON
 
-            TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
-            TEXTURE2D(_texcoord); SAMPLER(sampler_texcoord);
+            static const float kScreenDoor4x4[16] =
+            {
+                1, 9, 3, 11,
+                13, 5, 15, 7,
+                4, 12, 2, 10,
+                16, 8, 14, 6
+            };
 
-            CBUFFER_START(UnityPerMaterial)
-                float4 _MainTex_ST;
-                float4 _texcoord_ST;
-                float4 _EmissionColor;
-                float _AlphaCutoff;
-                float _Mode;
-                float _TransitionValue;
-                float _SpawnTransition;
-                float _RaycastHarftoneClip;
-                float _RaycastMinimumAlpha;
-                float _NearPlaneAlpha;
-                float4 _NearPlaneAlphaEdge;
-                float _NearPlaneInvertDistance;
-                float _NearPlaneDirectionMode;
-                float _NearPlaneDitherMode;
-                float _LightReceive;
-                float _LightRatio;
-                float _SoftParticle;
-                float _SoftParticleNearFadeDistance;
-                float _SoftParticleFarFadeDistance;
-                float _FogReceive;
-                float _SoftParticleFadeOutRange;
-                float _Raycast;
-                float4 _NearPlaneDirectionValue;
-                float4 _MainColor;
-                float _Intensity_Color;
-                float _CullMode;
-                float _ZTest;
-                float _EffectAlpha;
-            CBUFFER_END
-
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes { float4 positionOS : POSITION; float4 uv0 : TEXCOORD0; float4 color : COLOR; };
+            struct Varyings { float4 positionCS : SV_POSITION; float4 uv0 : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
 
             Varyings vert(Attributes v)
             {
@@ -108,30 +131,107 @@ Shader "MMN/FX/Amplify shader/FX_Opaque"
                 o.positionCS = p.positionCS;
                 o.positionWS = p.positionWS;
                 o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                o.uv0 = v.uv0;
                 o.color = v.color;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                half texAlpha = tex.a;
-                half3 color = tex.rgb * i.color.rgb;
-                color *= _Intensity_Color;
-                color *= _MainColor.rgb;
-                half alpha = saturate(texAlpha * i.color.a * saturate(_EffectAlpha));
-                alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
-                                           _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
-                                           _NearPlaneDirectionMode, _NearPlaneDirectionValue,
-                                           _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                float2 mainUV = i.uv0.xy * _MainTex_ST.xy + _MainTex_ST.zw;
+                half3 color = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV).rgb
+                              * i.color.rgb * _MainColor.rgb * _Intensity_Color;
+
+                float2 pixel = i.screenPos.xy / i.screenPos.w * _ScreenParams.xy;
+                if (_ProjectionParams.x < 0.0)
+                    pixel.y = _ScreenParams.y - pixel.y;
+                int2 cell = (int2)fmod(pixel, 4.0);
+                float threshold = kScreenDoor4x4[cell.x + cell.y * 4] * 0.0625;
+                clip(min(saturate(_EffectAlpha) * 1.00001, 1.0) - threshold);
+
+                half alpha = MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
+                                               _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
+                                               _NearPlaneDirectionMode, _NearPlaneDirectionValue,
+                                               _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,
                                               _SoftParticleFarFadeDistance,
                                               _SoftParticleFadeOutRange);
                 MMN_ApplyModeTransition(color, alpha, _Mode, _TransitionValue, _SpawnTransition);
-                return half4(color, 1);
+                return half4(color, alpha);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "BaseSSAOMask"
+            Tags { "LightMode" = "BaseSSAOMask" }
+            Blend One Zero
+            ZWrite Off
+            ZTest [_ZTest]
+            Cull [_CullMode]
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+
+            float4 vert(float4 positionOS : POSITION) : SV_POSITION
+            {
+                return TransformObjectToHClip(positionOS.xyz);
+            }
+
+            half4 frag() : SV_Target
+            {
+                return 1;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; };
+
+            float4 vert(Attributes v) : SV_POSITION
+            {
+                float3 positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
+                #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
+                float3 lightDir = normalize(_LightPosition - positionWS);
+                #else
+                float3 lightDir = _LightDirection;
+                #endif
+                float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDir));
+                #if UNITY_REVERSED_Z
+                positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+                #else
+                positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return positionCS;
+            }
+
+            half4 frag() : SV_Target
+            {
+                return 0;
             }
             ENDHLSL
         }
