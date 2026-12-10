@@ -79,6 +79,7 @@ Shader "MMN/FX/Amplify shader/FX_ExplosionSmoke_03"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -168,7 +169,7 @@ Shader "MMN/FX/Amplify shader/FX_ExplosionSmoke_03"
                 float2 time = _Time.y * float2(_Alp_X_Speed, _Alp_Y_Speed);
                 float2 noiseTime = _Time.y * float2(_Noise_X_Speed, _Noise_Y_Speed);
                 float2 alphaCart = uv * _AlphaTex_ST.xy + _AlphaTex_ST.zw + time;
-                float2 polar = float2(radius * _Polar_Radial, atan2(centered.y, centered.x) * _Polar_Lengh * 0.159155) + time;
+                float2 polar = float2(radius * 2.0 * _Polar_Radial, atan2(centered.x, centered.y) * _Polar_Lengh * 0.159155) + time;
                 float2 alphaUV = lerp(alphaCart, polar, _Use_Polar_UV);
                 float2 noiseUV = uv * _NoiseTex_ST.xy + _NoiseTex_ST.zw + noiseTime;
                 half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g + _Distortion_Offset;
@@ -193,6 +194,9 @@ Shader "MMN/FX/Amplify shader/FX_ExplosionSmoke_03"
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

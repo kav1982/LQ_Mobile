@@ -63,6 +63,7 @@ Shader "MMN/FX/Amplify shader/FX_ExplosionSmoke_01"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -133,7 +134,7 @@ Shader "MMN/FX/Amplify shader/FX_ExplosionSmoke_01"
                 tint = lerp(tint, _FireColor, grade);
                 half texAlpha = lerp(mainGA.y, mainGA.x, _Use_G_Channel_Alpha);
                 float2 alphaUV = i.uv0.xy * _AlphaTex_ST.xy + _AlphaTex_ST.zw;
-                half dissolve = SAMPLE_TEXTURE2D(_AlphaTex, sampler_AlphaTex, alphaUV).r + i.uv0.z;
+                half dissolve = SAMPLE_TEXTURE2D(_AlphaTex, sampler_AlphaTex, alphaUV).g + i.uv0.z;
                 half mask = saturate(texAlpha * (1.0h - dissolve));
                 mask = mask * mask * (3.0h - 2.0h * mask);
                 half3 color = tint.rgb * _Intensity_Color;
@@ -142,6 +143,9 @@ Shader "MMN/FX/Amplify shader/FX_ExplosionSmoke_01"
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

@@ -55,7 +55,7 @@ Shader "MMN/FX/Amplify shader/FX_Trail_Default"
         Pass
         {
             Name "Unlit"
-            Blend [_BlendSrc] [_BlendDst]
+            Blend [_BlendSrc] [_BlendDst], [_BlendSrcA] [_BlendDst]
             BlendOp Add
             ZWrite [_ZWrite]
             ZTest [_ZTest]
@@ -65,6 +65,7 @@ Shader "MMN/FX/Amplify shader/FX_Trail_Default"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -132,8 +133,8 @@ Shader "MMN/FX/Amplify shader/FX_Trail_Default"
             {
                 float t = MMN_FxTime();
                 float2 mainUV = i.uv * _MainTex_ST.xy + _MainTex_ST.zw + t * float2(_Main_U_Speed, _Main_V_Speed);
-                half2 mainRG = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV).rg;
-                half texAlpha = lerp(mainRG.y, mainRG.x, _Use_G_Channel_Alpha);
+                half4 mainTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV);
+                half texAlpha = lerp(mainTex.a, mainTex.g, _Use_G_Channel_Alpha);
                 float2 noiseUV = i.uv * _NoiseTex_ST.xy + _NoiseTex_ST.zw + t * float2(_Noise_U_Speed, _Noise_V_Speed);
                 half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g;
                 texAlpha *= noise;
@@ -144,6 +145,9 @@ Shader "MMN/FX/Amplify shader/FX_Trail_Default"
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

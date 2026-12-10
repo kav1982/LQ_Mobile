@@ -107,10 +107,8 @@ Shader "MMN/FX/ObjectDecalForCampFire"
                 half3 color = MMN_CampFireIntensityToSRGB(intensity) * _CampFireLightColor.rgb;
 
                 float2 screenUV = i.screenPos.xy / i.screenPos.w;
-                float2 ndc = screenUV * 2.0 - 1.0;
                 float rawDepth = SampleSceneDepth(screenUV);
-                float4 wsH = mul(UNITY_MATRIX_I_VP, float4(ndc, rawDepth, 1.0));
-                float3 wsPos = wsH.xyz / max(wsH.w, 1e-6);
+                float3 wsPos = ComputeWorldSpacePosition(screenUV, rawDepth, UNITY_MATRIX_I_VP);
 
                 float3 toLight = lightPos - wsPos;
                 float dist2 = max(dot(toLight, toLight), 0.000061);
@@ -122,7 +120,7 @@ Shader "MMN/FX/ObjectDecalForCampFire"
 
                 float3 n = normalize(i.normalWS);
                 float3 l = toLight * rsqrt(dist2);
-                color *= (half)atten * saturate(dot(-n, l));
+                color = saturate(color * (half)atten * saturate(dot(-n, l)));
                 if (intensity <= 0.0h)
                     color = 0;
 
