@@ -8,7 +8,7 @@
 //
 // TEXCOORD0.z = dissolve. TEXCOORD0.w = vertex-offset power. TEXCOORD1.x = wavelength scale.
 // Unlike _01 there is no wave phase offset and no MainTex U offset from custom data.
-// Noise dissolve and mask are sampled in G. The G-channel invert and the colour maths run
+// Noise dissolve and mask are sampled in G. The G-channel lerp and the colour maths run
 // on all four channels, so the colour's alpha (main alpha * tint alpha) also scales alpha.
 // _MASKTEX is on only when a real mask map is bound (set by FXImporter).
 // ShadowCaster clips at alpha 0.05.
@@ -177,7 +177,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_VertexOffset_02"
             half grade = saturate((gradeSrc + _Color_Offset) * _Color_Range);
             half4 tint = lerp(_SubColor, _MainColor, grade);
 
-            half4 texColor = lerp(mainTex * vertexColor, vertexColor - mainTex * vertexColor, _Use_G_Channel_Alpha);
+            half4 texColor = lerp(mainTex * vertexColor, vertexColor, _Use_G_Channel_Alpha);
             half4 color = texColor * tint * _Intensity_Color;
             half lerpT = saturate((gradeSrc + _LerpColor_Offset) * _LerpColor_Range);
             color = lerp(color, _LerpColor * _LerpColor_Intensity, lerpT);

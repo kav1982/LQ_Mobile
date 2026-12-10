@@ -225,20 +225,19 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_VertexOffset_01"
                 half grade = saturate((gradeSrc + _Color_Offset) * _Color_Range);
                 half4 tint = lerp(_SubColor, _MainColor, grade);
 
-                // G-channel invert is RGB only. Imported ramps store A=1; using A in the
-                // invert (DXBC half4) makes texInv.a=0 and wipes the pillar.
-                half3 texRgb = lerp(mainTex.rgb * i.color.rgb, i.color.rgb * (1.0h - mainTex.rgb), _Use_G_Channel_Alpha);
-                half3 color = texRgb * tint.rgb * _Intensity_Color;
+                half4 texColor = lerp(mainTex * i.color, i.color, _Use_G_Channel_Alpha);
+                half4 color4 = texColor * tint * _Intensity_Color;
 
                 half lerpT = saturate((gradeSrc + _LerpColor_Offset) * _LerpColor_Range);
-                color = lerp(color, _LerpColor.rgb * _LerpColor_Intensity, lerpT);
+                color4 = lerp(color4, _LerpColor * _LerpColor_Intensity, lerpT);
+                half3 color = color4.rgb;
 
                 half alpha = saturate(dissolved / (1.0h - dissolveCustom) * _Intensity_Alpha)
-                           * tint.a * i.color.a;
+                           * color4.a * i.color.a;
                 // Shader default is "white" {}. An unbound slot samples as 0 and wipes the pillar.
                 #ifdef _MASKTEX
                 float2 maskUV = i.uv0.xy * _MaskTex_ST.xy + _MaskTex_ST.zw;
-                half mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, maskUV).r;
+                half mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, maskUV).g;
                 #else
                 half mask = 1.0h;
                 #endif

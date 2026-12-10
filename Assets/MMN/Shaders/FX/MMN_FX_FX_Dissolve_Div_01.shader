@@ -170,7 +170,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_01"
             {
                 float2 centered = uv - 0.5;
                 float radius = length(centered);
-                float angle = atan2(centered.y, centered.x) * 0.159155;
+                float angle = atan2(centered.x, centered.y) * 0.159155;
                 return float2(st.x * radius + st.z, angle * st.y + st.w);
             }
 

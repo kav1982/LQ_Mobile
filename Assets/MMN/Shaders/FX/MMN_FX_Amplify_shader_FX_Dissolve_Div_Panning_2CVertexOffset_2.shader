@@ -7,7 +7,7 @@
 // dumped from AssetPackages/Starter/0011.blob chunk 73 after the November repack).
 // Despite the property headers, colour and alpha come from _MaskTex while the panned
 // _MainTex.g drives the dissolve and the Custom1.y normal push. With Use_G_Channel_Alpha
-// the vertex push reads _MaskTex.r (otherwise .g); both quirks are kept.
+// the vertex push reads _MaskTex.g (otherwise .a); both quirks are kept.
 //
 // NOT-IMPLEMENTED: the FOG_LINEAR variant (client fog globals divide by zero when unset).
 // NOT-IMPLEMENTED: the DEBUG_DISPLAY variant (URP rendering debugger only).
@@ -153,7 +153,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Panning_2CVertexOffset_2"
             {
                 float panned = SAMPLE_TEXTURE2D_LOD(_MainTex, sampler_MainTex, MainPanUV(v.uv0.xy), 0).g;
                 float4 maskV = SAMPLE_TEXTURE2D_LOD(_MaskTex, sampler_MaskTex, v.uv0.xy * _MaskTex_ST.xy + _MaskTex_ST.zw, 0);
-                float push = panned * lerp(maskV.g, maskV.r, _Use_G_Channel_Alpha1);
+                float push = panned * lerp(maskV.a, maskV.g, _Use_G_Channel_Alpha1);
                 float3 positionOS = v.positionOS.xyz + push * v.normalOS * v.uv0.w;
 
                 Varyings o = (Varyings)0;

@@ -7,7 +7,7 @@
 // _re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Dissolve_Div_Distortion_01.asm.txt.
 //
 // TEXCOORD0.z = Custom1.x dissolve. TEXCOORD0.w = Custom1.y distortion power.
-// TEXCOORD1.x = Custom1.z vertex-offset scale. Noise is sampled in R, Mask in G.
+// TEXCOORD1.x = Custom1.z vertex-offset scale. Noise is sampled in G, Mask in G.
 //
 // NOT-IMPLEMENTED: FOG_LINEAR (client fog globals divide by zero when unset).
 // NOT-IMPLEMENTED: DEBUG_DISPLAY (URP rendering debugger only).
@@ -204,7 +204,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Distortion_01"
                 float2 noiseUV = i.uv0.xy * _NoiseTex_ST.xy + _NoiseTex_ST.zw;
                 noiseUV.y = noiseUV.x * _Twist + noiseUV.y;
                 noiseUV += time * float2(_Noise_X_Speed, _Noise_Y_Speed);
-                half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).r;
+                half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g;
 
                 float2 planar = (noise + _Distortion_Offset)
                     * float2(_Distortion_X_Power, _Distortion_Y_Power) * distortAmt;

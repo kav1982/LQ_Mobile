@@ -123,7 +123,7 @@ Shader "MMN/FX/EffectLightDecal"
                 float halfRange;
                 if (_IsParticle > 0.5)
                 {
-                    lightPos = float3(i.uv1.z, i.uv2.x, i.uv1.w);
+                    lightPos = float3(i.uv1.z, i.uv1.w, i.uv2.x);
                     float3 scale = i.uv3.xzy * _worldScaleAndRotY.xzy;
                     halfRange = scale.x * 0.5;
                     float rotY = _worldScaleAndRotY.w * 0.017453 + i.uv2.z;
@@ -166,7 +166,7 @@ Shader "MMN/FX/EffectLightDecal"
                 half intensity = MMN_IntensityToSRGB(fade * _EffectLightIntensity);
 
                 half3 color = lit * intensity * att;
-                color = saturate(dot(-n, lightDir)) * color.yzx;
+                color = saturate(saturate(dot(-n, lightDir)) * color);
                 color = MMN_ClampValueHSV(color, _BrightnessLimit);
                 return half4(color, att);
             }

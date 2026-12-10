@@ -92,6 +92,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
             #pragma multi_compile_instancing
             #pragma instancing_options procedural:ParticleInstancingSetup
 
@@ -178,7 +179,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset"
                 float2 planar = uv * st.xy + st.zw;
                 float2 centered = uv - 0.5;
                 radius = length(centered);
-                float angle01 = atan2(centered.y, centered.x) * (0.5 / 3.14159265);
+                float angle01 = atan2(centered.x, centered.y) * (0.5 / 3.14159265);
                 float2 polar = float2(st.x * (radius * 2.0) + st.z, angle01 * st.y + st.w);
                 return lerp(planar, polar, _UVType);
             }
@@ -230,7 +231,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset"
 
                 half dissolved = mainAlpha * noiseG * alphaTex - dissolveCustom;
 
-                half gradeU = (half)lerp(i.uv0.x, radius * 2.0 - i.uv0.x, _UVType);
+                half gradeU = (half)lerp(i.uv0.x, radius * 2.0, _UVType);
                 half gradeSrc = lerp(dissolved, gradeU, _ColorGradation);
                 half grade = saturate((gradeSrc + _Color_Offset) * _Color_Range);
                 half4 tint = lerp(_SubColor, _MainColor, grade);
@@ -248,6 +249,9 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset"
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,

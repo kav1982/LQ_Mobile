@@ -262,7 +262,7 @@ Shader "MMN/FX/Amplify shader/FX_AlphaTest_02"
                 float2 noise1UV = i.uv0.xy * _NoiseTex1_ST.xy + _NoiseTex1_ST.zw;
                 noise1UV.y = noise1UV.x * _Twist1 + noise1UV.y;
                 noise1UV += time * float2(_Noise_X_Speed1, _Noise_Y_Speed1);
-                half noise1 = SAMPLE_TEXTURE2D(_NoiseTex1, sampler_NoiseTex1, noise1UV).r;
+                half noise1 = SAMPLE_TEXTURE2D(_NoiseTex1, sampler_NoiseTex1, noise1UV).g;
                 half distortAmt = saturate((half)i.uv0.w + 0.0001h);
                 mainUV += (noise1 + _Distortion_Offset)
                     * float2(_Distortion_X_Power, _Distortion_Y_Power) * distortAmt;
@@ -273,10 +273,10 @@ Shader "MMN/FX/Amplify shader/FX_AlphaTest_02"
                 float2 addNoiseUV = i.uv0.xy * _NoiseTex_ST.xy + _NoiseTex_ST.zw;
                 addNoiseUV.y = addNoiseUV.x * _Twist1 + addNoiseUV.y;
                 addNoiseUV += time * float2(_AddNoise_X_Speed, _AddNoise_Y_Speed);
-                half addNoise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, addNoiseUV).r;
+                half addNoise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, addNoiseUV).g;
 
                 float2 maskUV = i.uv0.xy * _MaskTex_ST.xy + _MaskTex_ST.zw;
-                half mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, maskUV).r;
+                half mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, maskUV).g;
 
                 half dissolved = mainAlpha * addNoise * mask - ((half)i.uv0.z + _DefaultValues);
                 half gradeSrc = lerp(dissolved, (half)i.uv0.x, _ColorGradation);
@@ -284,13 +284,13 @@ Shader "MMN/FX/Amplify shader/FX_AlphaTest_02"
                 half backT = saturate((gradeSrc + _BackColorOffset) * _BackColorRange);
                 half3 backColor = lerp(customMul * _BackSubColor.rgb,
                                        customMul * _BackMainColor.rgb, backT);
-                backColor *= lerp(i.color.rgb, 1.0h - i.color.rgb, _UseCustomDataColor);
+                backColor = lerp(backColor * i.color.rgb, backColor, _UseCustomDataColor);
 
                 half frontT = saturate((gradeSrc + _FrontColorOffset) * _FrontColorRange);
                 half3 frontColor = lerp(_FrontSubColor.rgb, _FrontMainColor.rgb, frontT) * i.color.rgb;
                 half3 tint = lerp(backColor, frontColor, isFront ? 1.0h : 0.0h);
 
-                half3 texRgb = lerp(mainTex.rgb, 1.0h - mainTex.rgb, _Use_G_Channel_Alpha);
+                half3 texRgb = lerp(mainTex.rgb, 1.0h, _Use_G_Channel_Alpha);
 
                 MMN_AlphaTestDitherClip(i.screenPos, saturate(i.color.a * 1.00001h));
                 MMN_AlphaTestDitherClip(i.screenPos, min(saturate(_EffectAlpha) * 1.00001h, 1.0h));

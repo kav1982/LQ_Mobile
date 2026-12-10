@@ -8,7 +8,7 @@
 //
 // TEXCOORD0.z = Custom1.x dissolve. TEXCOORD0.w = Custom1.y MainTex UV.x offset.
 // Mesh + GPU instancing reads Custom1 from the particle instance buffer.
-// Noise and AlphaTex are sampled in R. Fresnel is a smoothstep NdotV rim.
+// Noise and AlphaTex are sampled in G. Fresnel is a smoothstep NdotV rim.
 //
 // NOT-IMPLEMENTED: FOG_LINEAR (client fog globals divide by zero when unset).
 // NOT-IMPLEMENTED: DEBUG_DISPLAY. ShadowCaster / extra passes unused by these cards.
@@ -196,15 +196,15 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset_Fresnel"
                 float2 noiseUV = i.uv0.xy * _NoiseTex_ST.xy + _NoiseTex_ST.zw;
                 noiseUV.y = noiseUV.x * _Twist + noiseUV.y;
                 noiseUV += time * float2(_Noise_X_Speed, _Noise_Y_Speed);
-                half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).r;
+                half noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g;
 
                 float2 alphaUV = i.uv0.xy * _AlphaTex_ST.xy + _AlphaTex_ST.zw;
-                half alphaTex = SAMPLE_TEXTURE2D(_AlphaTex, sampler_AlphaTex, alphaUV).r;
+                half alphaTex = SAMPLE_TEXTURE2D(_AlphaTex, sampler_AlphaTex, alphaUV).g;
 
                 float3 viewDir = normalize(_WorldSpaceCameraPos - i.positionWS);
                 half ndotv = dot(i.normalWS, viewDir);
                 half fresnel = smoothstep(_RimMin, _RimMax, ndotv);
-                fresnel = lerp(fresnel, 1.0h - 2.0h * fresnel, _Fresnel_OneMinus);
+                fresnel = lerp(fresnel, 1.0h - fresnel, _Fresnel_OneMinus);
 
                 half mask = mainAlpha * noise * alphaTex * fresnel - dissolve;
                 half gradeSrc = lerp(mask, (half)i.uv0.x, _ColorGradation);

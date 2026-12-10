@@ -173,7 +173,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Distortion_Offset"
             {
                 float2 centered = uv - 0.5;
                 float radius = length(centered);
-                float angle = atan2(centered.y, centered.x) * (0.5 / 3.14159265);
+                float angle = atan2(centered.x, centered.y) * (0.5 / 3.14159265);
                 return float2(st.x * radius + st.z, angle * st.y + st.w);
             }
 
@@ -216,7 +216,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Distortion_Offset"
                 float2 distort = (noiseRG + _XY_PowerZW_Offset.zw) * _XY_PowerZW_Offset.xy;
 
                 float2 maskUV = MMN_SelectUV(i.uv0.xy, _MaskTex_ST, false);
-                half mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, maskUV).r;
+                half mask = SAMPLE_TEXTURE2D(_MaskTex, sampler_MaskTex, maskUV).g;
                 float2 mainUV = mainBase + distort * mask;
 
                 half4 mainTex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV);
@@ -224,14 +224,14 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Distortion_Offset"
 
                 float2 alphaUV = MMN_SelectUV(i.uv0.xy, _AlphaTex_ST, false);
                 alphaUV += float2(i.uv0.w, i.uv1.x);
-                half alphaTex = SAMPLE_TEXTURE2D(_AlphaTex, sampler_AlphaTex, alphaUV).r;
+                half alphaTex = SAMPLE_TEXTURE2D(_AlphaTex, sampler_AlphaTex, alphaUV).g;
 
                 half dissolved = mainAlpha * alphaTex - dissolveCustom;
                 half gradeSrc = lerp(dissolved, (half)mainBase.x, _ColorGradation);
                 half grade = saturate((gradeSrc + _Color_Offset) * _Color_Range);
                 half4 tint = lerp(_SubColor, _MainColor, grade);
 
-                half3 texRgb = lerp(mainTex.rgb * tint.rgb, tint.rgb * (1.0h - mainTex.rgb), _Use_G_Channel_Alpha);
+                half3 texRgb = lerp(mainTex.rgb * tint.rgb, tint.rgb, _Use_G_Channel_Alpha);
                 half3 color = texRgb * _Intensity_Color;
 
                 half alpha = saturate(dissolved / (1.0h - dissolveCustom) * _Intensity_Alpha)
