@@ -229,7 +229,7 @@ Shader "MMN/FX/Amplify shader/FX_CampFire_00"
                 half mainAlpha = lerp(mainTex.a, mainTex.g, _Use_G_Channel_Alpha);
                 half masked = addNoise * mainAlpha;
 
-                half dissolveDiv = (half)max(1.0 - i.uv0.z, 1e-5);
+                half dissolveDiv = (half)(1.0 - i.uv0.z);
                 half alphaRaw = (masked - dissolve) / dissolveDiv;
                 half coreBoost = (half)pow(abs(edge * 4.0 + _AddNoise_MaskRange), 2.5);
                 half alpha = saturate(alphaRaw * _Intensity_Alpha + coreBoost) * tint.a * i.color.a;

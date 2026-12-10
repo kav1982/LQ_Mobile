@@ -163,9 +163,9 @@ Shader "MMN/FX/Amplify shader/FX_BossArea_01"
 
             float3 ObjectAxisScale()
             {
-                return float3(length(UNITY_MATRIX_M._m00_m10_m20),
-                              length(UNITY_MATRIX_M._m01_m11_m21),
-                              length(UNITY_MATRIX_M._m02_m12_m22));
+                return float3(length(UNITY_MATRIX_M._m00_m01_m02),
+                              length(UNITY_MATRIX_M._m10_m11_m12),
+                              length(UNITY_MATRIX_M._m20_m21_m22));
             }
 
             Varyings vert(Attributes v)

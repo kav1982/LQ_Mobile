@@ -7,9 +7,10 @@
 // _re_work/shader_contracts/MMN_FX_FX_Monster_GiantTree.asm.txt.
 //
 // The original ships a LOD 300 and a LOD 100 SubShader with instruction-identical programs,
-// so both passes share the Shader-level HLSLINCLUDE. The _ADDITIONAL_LIGHTS* / _LIGHT_COOKIES
-// variants compile to the same fragment code (no additional light loop); _LIGHT_LAYERS is
-// always on and gates the main light by _MainLightLayerMask.
+// so both passes share the Shader-level HLSLINCLUDE. The _ADDITIONAL_LIGHTS* variants compile
+// to the same fragment code (no additional light loop); _LIGHT_COOKIES multiplies the main
+// light colour by the main-light cookie at the world position; _LIGHT_LAYERS is always on
+// and gates the main light by _MainLightLayerMask.
 //
 // Vertex colour R seeds the jitter: _DataTex is read at (frac(_Time.y * _Speed), seed-derived V)
 // and smoothstepped around 0.5 into a UV shake, a UV zoom (A) and the blink threshold (B).
@@ -54,6 +55,7 @@ Shader "MMN/FX/FX_Monster_GiantTree"
 
     HLSLINCLUDE
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LightCookie/LightCookie.hlsl"
 
     // Client globals: area GI scale and the character light / GI overrides (w = weight).
     // Unset outside the real game, which leaves the plain main light colour.
@@ -104,6 +106,7 @@ Shader "MMN/FX/FX_Monster_GiantTree"
         float4 uv : TEXCOORD0;      // xy = MainTex UV, zw = raw UV
         float3 viewDirWS : TEXCOORD1;
         float3 normalWS : TEXCOORD2;
+        float3 positionWS : TEXCOORD3;
     };
 
     Varyings vert(Attributes v)
@@ -114,6 +117,7 @@ Shader "MMN/FX/FX_Monster_GiantTree"
         o.uv = float4(v.uv * _MainTex_ST.xy + _MainTex_ST.zw, v.uv);
         o.viewDirWS = GetWorldSpaceViewDir(positionWS);
         o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+        o.positionWS = positionWS;
         o.color = v.color;
         return o;
     }
@@ -144,7 +148,11 @@ Shader "MMN/FX/FX_Monster_GiantTree"
         half3 color = lerp(shakeColor, zoomColor, zoomMix);
         color = lerp(color, color * shadeAlpha, _ShadowMode);
 
-        half3 lightColor = lerp(_MainLightColor.rgb, _Global_Character_Light_Color.rgb, _Global_Character_Light_Color.w);
+        half3 mainLightColor = _MainLightColor.rgb;
+        #if defined(_LIGHT_COOKIES)
+            mainLightColor *= SampleMainLightCookie(i.positionWS);
+        #endif
+        half3 lightColor = lerp(mainLightColor, _Global_Character_Light_Color.rgb, _Global_Character_Light_Color.w);
         lightColor = _CustomLightMode >= 1.0h ? _CustomLightColor.rgb : lightColor;
         lightColor = ((_MainLightLayerMask & asuint(unity_RenderingLayer.x)) & 0xFFu) != 0u ? lightColor : 0.0h;
         half3 giColor = lerp(_Global_GILightMulti.rgb, _Global_Character_GI_Color.rgb, _Global_Character_GI_Color.w);
@@ -185,6 +193,7 @@ Shader "MMN/FX/FX_Monster_GiantTree"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             ENDHLSL
         }
     }
@@ -212,6 +221,7 @@ Shader "MMN/FX/FX_Monster_GiantTree"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
             ENDHLSL
         }
     }

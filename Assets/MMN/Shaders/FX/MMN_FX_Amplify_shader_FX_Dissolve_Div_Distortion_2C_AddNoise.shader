@@ -230,7 +230,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Distortion_2C_AddNoise"
 
                 float2 noiseUV = frac(MMN_SeqUV(uv, _NoiseTex_ST));
                 noiseUV += time * float2(_Noise_X_Speed, _Noise_Y_Speed);
-                float noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).r;
+                float noise = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g;
 
                 float2 mainUV = uv * _MainTex_ST.xy + _MainTex_ST.zw;
                 float n = noise + _Add_Offset * i.uv1.x + _Distortion_Offset;
