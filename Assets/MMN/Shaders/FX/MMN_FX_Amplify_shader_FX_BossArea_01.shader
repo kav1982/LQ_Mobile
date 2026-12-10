@@ -4,7 +4,7 @@
 // (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_BossArea_01.contract.json).
 // The maths is transcribed from the shipped D3D11 bytecode
 // (_re_work/shader_contracts/MMN_FX_Amplify_shader_FX_BossArea_01.asm.txt, dumped from
-// AssetPackages/Starter/0023.blob chunk 11 after the November repack).
+// AssetPackages/0387.blob chunk 208).
 // The boss-arena wall: it bulges towards the player (_Global_pos) within _Radius and fades out
 // with distance from the player or from _WorldPivotAndRadius. Outside the game _Global_pos is
 // the origin, so the bulge and fade are measured from there. There is no _EffectAlpha.

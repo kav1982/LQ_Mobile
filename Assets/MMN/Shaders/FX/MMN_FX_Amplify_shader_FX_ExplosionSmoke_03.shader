@@ -165,7 +165,7 @@ Shader "MMN/FX/Amplify shader/FX_ExplosionSmoke_03"
                 float2 uv = i.uv0.xy;
                 float2 centered = uv - 0.5;
                 float radius = length(centered);
-                float polarScale = 1.0 + _Use_Polar_UV * (min(pow(max(radius, 1e-5), _Pivot), 1.0) - 1.0);
+                float polarScale = 1.0 + _Use_Polar_UV * (min(pow(radius, _Pivot), 1.0) - 1.0);
                 float2 time = _Time.y * float2(_Alp_X_Speed, _Alp_Y_Speed);
                 float2 noiseTime = _Time.y * float2(_Noise_X_Speed, _Noise_Y_Speed);
                 float2 alphaCart = uv * _AlphaTex_ST.xy + _AlphaTex_ST.zw + time;

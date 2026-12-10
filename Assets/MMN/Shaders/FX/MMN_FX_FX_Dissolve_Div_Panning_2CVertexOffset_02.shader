@@ -107,6 +107,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Panning_2CVertexOffset_02"
             #pragma shader_feature_local_fragment _RAYCAST_ON
 
             #define MMN_FX_USE_DEPTH
+            #define MMN_FX_NEARPLANE_NO_SPAN_FLOOR
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"

@@ -103,6 +103,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Distortion_2C_AddNoise"
             #pragma instancing_options procedural:ParticleInstancingSetup
 
             #define MMN_FX_USE_DEPTH
+            #define MMN_FX_NEARPLANE_NO_SPAN_FLOOR
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -250,7 +251,7 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Distortion_2C_AddNoise"
                 half lerpAmt = saturate((gradeSrc + _LerpColor_Offset) * _LerpColor_Range);
                 color = lerp(color, _LerpColor.rgb * _LerpColor_Intensity, lerpAmt);
 
-                half alpha = saturate(mask / max(1.0001h - dissolve, 1e-5h) * _Intensity_Alpha);
+                half alpha = saturate(mask / (1.0001 - dissolve) * _Intensity_Alpha);
                 alpha *= tint.a * i.color.a * saturate(_EffectAlpha);
 
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,

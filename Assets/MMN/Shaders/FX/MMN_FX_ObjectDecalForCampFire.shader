@@ -98,10 +98,8 @@ Shader "MMN/FX/ObjectDecalForCampFire"
             half4 frag(Varyings i) : SV_Target
             {
                 float3 lightPos = _CampFireLightPositionWS.xyz;
-                if (dot(lightPos, lightPos) < 1e-8)
-                    lightPos = mul(GetObjectToWorldMatrix(), float4(0, 0, 0, 1)).xyz;
 
-                float fadeDist = length(_Global_pos.xyz - lightPos);
+                float fadeDist = length(_Global_pos - _CampFireLightPositionWS);
                 half fade = saturate(1.0h - (half)(fadeDist - 20.0) * 0.025h);
                 half intensity = fade * _CampFireLightIntensity;
                 half3 color = MMN_CampFireIntensityToSRGB(intensity) * _CampFireLightColor.rgb;

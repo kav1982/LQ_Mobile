@@ -42,8 +42,13 @@ half MMN_NearPlaneFade(float3 positionWS, float4 screenPos, half enabled, float4
         return 1.0h;
 
     float dist = length(_WorldSpaceCameraPos - positionWS);
+#if defined(MMN_FX_NEARPLANE_NO_SPAN_FLOOR)
+    float nearSpan = edge.y - edge.x;
+    float farSpan = edge.w - edge.z;
+#else
     float nearSpan = max(edge.y - edge.x, 1e-5);
     float farSpan = max(edge.w - edge.z, 1e-5);
+#endif
     float nearFade = saturate((dist - edge.x) / nearSpan);
     float farFade = saturate((edge.w - dist) / farSpan);
     float fade = min(lerp(1.0, farFade, invertDistance), nearFade);

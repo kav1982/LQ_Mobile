@@ -261,7 +261,7 @@ Shader "MMN/FX/Amplify shader/FX_ParticleDecal"
                 half3 color = texTint * tint.rgb * _Intensity_Color;
                 color *= 1.0h + _DimmingFactor * _IsControlPlayer;
 
-                half alpha = saturate(alphaMask / max(1.0001h - i.uv0.z, 1e-5h) * _Intensity_Alpha);
+                half alpha = saturate(alphaMask / (1.0001 - i.uv0.z) * _Intensity_Alpha);
                 alpha = saturate(tint.a * alpha * i.color.a * boxMask) * saturate(_EffectAlpha);
                 alpha *= MMN_NearPlaneFade(worldPos, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
