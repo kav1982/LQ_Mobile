@@ -215,8 +215,8 @@ namespace FX.Editor
 
             int totalMesh = 0, totalMat = 0, totalTex = 0, totalNodes = 0;
             var missingShaders = new SortedSet<string>();
-            var matByKey = new Dictionary<string, Material>();
-            var matByPathId = new Dictionary<long, Material>();
+            var matsByDir = new Dictionary<string, (Dictionary<string, Material> byKey, Dictionary<long, Material> byPathId)>();
+            var matBySignature = new Dictionary<string, Material>();
             var meshByKey = new Dictionary<string, Mesh>();
             var globalTex = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
@@ -229,7 +229,12 @@ namespace FX.Editor
                     totalTex += texMap.Count;
                 }
                 foreach (var (_, dir, _, man) in manifests)
-                    totalMat += ImportMaterials(dir, man, globalTex, missingShaders, matByKey, matByPathId);
+                {
+                    var byKey = new Dictionary<string, Material>();
+                    var byPathId = new Dictionary<long, Material>();
+                    totalMat += ImportMaterials(dir, man, globalTex, missingShaders, byKey, byPathId, matBySignature);
+                    matsByDir[dir] = (byKey, byPathId);
+                }
 
                 foreach (var (id, dir, originalPath, man) in manifests)
                 {
@@ -240,7 +245,8 @@ namespace FX.Editor
                     }
                     try
                     {
-                        totalNodes += BuildPackagePrefab(id, originalPath, man, meshByKey, matByKey, matByPathId);
+                        var mats = matsByDir[dir];
+                        totalNodes += BuildPackagePrefab(id, originalPath, man, meshByKey, mats.byKey, mats.byPathId);
                     }
                     catch (Exception e)
                     {
@@ -346,7 +352,8 @@ namespace FX.Editor
 
         static int ImportMaterials(string pkgDir, Dictionary<string, object> man,
             Dictionary<string, Texture2D> texMap, SortedSet<string> missingShaders,
-            Dictionary<string, Material> byKey, Dictionary<long, Material> byPathId)
+            Dictionary<string, Material> byKey, Dictionary<long, Material> byPathId,
+            Dictionary<string, Material> bySignature)
         {
             int count = 0;
             EnsureFolder(MatRoot);
@@ -361,7 +368,7 @@ namespace FX.Editor
                 string jsonPath = $"{pkgDir}/materials/{file}";
                 if (!File.Exists(jsonPath)) continue;
 
-                var mat = CreateMaterial(jsonPath, texMap, missingShaders);
+                var mat = CreateMaterial(jsonPath, texMap, missingShaders, bySignature);
                 if (mat == null) continue;
                 byKey[key] = mat;
                 long pid = ToL(entry.TryGetValue("pathID", out var p) ? p : null);
@@ -372,7 +379,7 @@ namespace FX.Editor
         }
 
         static Material CreateMaterial(string jsonPath, Dictionary<string, Texture2D> texMap,
-            SortedSet<string> missingShaders)
+            SortedSet<string> missingShaders, Dictionary<string, Material> bySignature)
         {
             var d = MiniJson.Deserialize(File.ReadAllText(jsonPath, Encoding.UTF8)) as Dictionary<string, object>;
             if (d == null) return null;
@@ -380,6 +387,10 @@ namespace FX.Editor
             string name = Get<string>(d, "name") ?? "material";
             string key = Get<string>(d, "key") ?? name;
             string wanted = Get<string>(d, "shader");
+
+            string signature = MaterialSignature(d);
+            if (bySignature.TryGetValue(signature, out var cached) && cached != null)
+                return cached;
 
             Shader shader = string.IsNullOrEmpty(wanted) ? null : Shader.Find(wanted);
             if (shader == null)
@@ -390,7 +401,7 @@ namespace FX.Editor
             }
             if (shader == null) return null;
 
-            string path = $"{MatRoot}/{Sanitize(key)}.mat";
+            string path = MaterialPathFor(key, signature, d);
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (mat == null)
             {
@@ -450,7 +461,7 @@ namespace FX.Editor
                     var offset = ToVector2(Get<List<object>>(te, "offset"));
                     if (assigned)
                     {
-                        if (scale.HasValue && scale.Value != Vector2.zero) mat.SetTextureScale(kv.Key, scale.Value);
+                        if (scale.HasValue) mat.SetTextureScale(kv.Key, scale.Value);
                         if (offset.HasValue) mat.SetTextureOffset(kv.Key, offset.Value);
                     }
 
@@ -470,7 +481,114 @@ namespace FX.Editor
                 mat.renderQueue = shader.renderQueue + Mathf.RoundToInt(mat.GetFloat("_QueueOffset"));
 
             EditorUtility.SetDirty(mat);
+            var importer = AssetImporter.GetAtPath(path);
+            if (importer != null && importer.userData != SignaturePrefix + signature)
+            {
+                importer.userData = SignaturePrefix + signature;
+                AssetDatabase.WriteImportSettingsIfDirty(path);
+            }
+            bySignature[signature] = mat;
             return mat;
+        }
+
+        const string SignaturePrefix = "fxsig:";
+
+        // Different bundles ship different materials under one name; each distinct content
+        // gets its own asset so a later import cannot overwrite an earlier package's material.
+        static string MaterialPathFor(string key, string signature, Dictionary<string, object> d)
+        {
+            string basePath = $"{MatRoot}/{Sanitize(key)}.mat";
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(basePath);
+            if (existing == null)
+                return basePath;
+            string stored = AssetImporter.GetAtPath(basePath)?.userData ?? "";
+            if (stored == SignaturePrefix + signature)
+                return basePath;
+            if (!stored.StartsWith(SignaturePrefix) && MaterialMatches(existing, d))
+                return basePath;
+            return $"{MatRoot}/{Sanitize(key)}__{signature.Substring(0, 8)}.mat";
+        }
+
+        static bool MaterialMatches(Material mat, Dictionary<string, object> d)
+        {
+            if (mat.shader == null || mat.shader.name != Get<string>(d, "shader"))
+                return false;
+            var types = PropertyTypes(mat.shader);
+            if (Get<Dictionary<string, object>>(d, "floats") is Dictionary<string, object> floats)
+                foreach (var kv in floats)
+                    if (types.TryGetValue(kv.Key, out var pt)
+                        && (pt == ShaderPropertyType.Float || pt == ShaderPropertyType.Range)
+                        && Mathf.Abs(mat.GetFloat(kv.Key) - ToF(kv.Value)) > 1e-3f)
+                        return false;
+            if (Get<Dictionary<string, object>>(d, "colors") is Dictionary<string, object> colors)
+                foreach (var kv in colors)
+                {
+                    var c = ToColor(kv.Value);
+                    if (c.HasValue && types.TryGetValue(kv.Key, out var pt)
+                        && (pt == ShaderPropertyType.Color || pt == ShaderPropertyType.Vector)
+                        && (mat.GetVector(kv.Key) - (Vector4)c.Value).magnitude > 1e-3f)
+                        return false;
+                }
+            if (Get<Dictionary<string, object>>(d, "texenvs") is Dictionary<string, object> texenvs)
+                foreach (var kv in texenvs)
+                {
+                    if (!types.TryGetValue(kv.Key, out var pt) || pt != ShaderPropertyType.Texture) continue;
+                    string png = Get<string>(kv.Value as Dictionary<string, object>, "png");
+                    string want = string.IsNullOrEmpty(png) ? null : Path.GetFileNameWithoutExtension(png);
+                    var tex = mat.GetTexture(kv.Key);
+                    if (want != null && (tex == null || !string.Equals(tex.name, want, StringComparison.OrdinalIgnoreCase)))
+                        return false;
+                }
+            return true;
+        }
+
+        static string MaterialSignature(Dictionary<string, object> d)
+        {
+            var sb = new StringBuilder();
+            sb.Append(Get<string>(d, "key") ?? Get<string>(d, "name")).Append('|');
+            sb.Append(Get<string>(d, "shader")).Append('|');
+            foreach (var section in new[] { "floats", "colors", "texenvs" })
+            {
+                sb.Append(section).Append(':');
+                AppendCanonical(sb, d.TryGetValue(section, out var v) ? v : null);
+                sb.Append('|');
+            }
+            using (var md5 = System.Security.Cryptography.MD5.Create())
+            {
+                var hash = md5.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
+                return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        static void AppendCanonical(StringBuilder sb, object o)
+        {
+            switch (o)
+            {
+                case Dictionary<string, object> dict:
+                    sb.Append('{');
+                    foreach (var k in dict.Keys.Where(k => k != "pathID" && k != "fileID").OrderBy(k => k, StringComparer.Ordinal))
+                    {
+                        sb.Append(k).Append('=');
+                        AppendCanonical(sb, dict[k]);
+                        sb.Append(',');
+                    }
+                    sb.Append('}');
+                    break;
+                case List<object> list:
+                    sb.Append('[');
+                    foreach (var e in list) { AppendCanonical(sb, e); sb.Append(','); }
+                    sb.Append(']');
+                    break;
+                case string s:
+                    sb.Append(s);
+                    break;
+                case null:
+                    sb.Append("null");
+                    break;
+                default:
+                    sb.Append(ToF(o).ToString("R", CultureInfo.InvariantCulture));
+                    break;
+            }
         }
 
         static Dictionary<string, ShaderPropertyType> PropertyTypes(Shader shader)
@@ -856,6 +974,10 @@ namespace FX.Editor
             var rate = Get<Dictionary<string, object>>(p, "emissionRate");
             emission.enabled = ToB(p, "emissionEnabled", true);
             emission.rateOverTime = MinMax(rate, 1f);
+            emission.rateOverDistance = MinMax(Get<Dictionary<string, object>>(p, "emissionRateOverDistance"), 0f);
+            int velMode = (int)ToF(p.TryGetValue("emitterVelocityMode", out var evm) ? evm : 1f);
+            main.emitterVelocityMode = velMode == 0 ? ParticleSystemEmitterVelocityMode.Transform
+                : ParticleSystemEmitterVelocityMode.Rigidbody;
             var bursts = Get<List<object>>(p, "bursts");
             if (bursts != null && bursts.Count > 0)
             {
@@ -867,7 +989,12 @@ namespace FX.Editor
                     list.Add(new ParticleSystem.Burst(
                         ToF(b.TryGetValue("time", out var t) ? t : 0f),
                         (short)ToF(b.TryGetValue("countMin", out var cmin) ? cmin : 1f),
-                        (short)ToF(b.TryGetValue("countMax", out var cmax) ? cmax : 1f)));
+                        (short)ToF(b.TryGetValue("countMax", out var cmax) ? cmax : 1f),
+                        (int)ToF(b.TryGetValue("cycles", out var cyc) ? cyc : 1f),
+                        ToF(b.TryGetValue("interval", out var iv) ? iv : 0.01f))
+                    {
+                        probability = ToF(b.TryGetValue("probability", out var prob) ? prob : 1f)
+                    });
                 }
                 if (list.Count > 0) emission.SetBursts(list.ToArray());
             }
