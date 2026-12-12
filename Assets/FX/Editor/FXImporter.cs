@@ -326,7 +326,9 @@ namespace FX.Editor
                     ti.textureType = isNormal ? TextureImporterType.NormalMap : TextureImporterType.Default;
                     ti.sRGBTexture = !isNormal && !isLinear;
                     ti.alphaSource = TextureImporterAlphaSource.FromInput;
-                    ti.alphaIsTransparency = !isNormal && !isLinear;
+                    // The exported PNG already holds the shipped texels. Alpha-is-transparency would
+                    // repaint RGB where alpha is 0, and G-as-alpha FX shaders sample those texels.
+                    ti.alphaIsTransparency = false;
                     ti.mipmapEnabled = shipped == null
                         || ToF(shipped.TryGetValue("mipCount", out var mc) ? mc : 1f) > 1.5f;
                     ti.filterMode = FilterMode.Bilinear;
