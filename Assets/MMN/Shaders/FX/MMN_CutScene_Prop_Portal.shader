@@ -1,7 +1,17 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/CutScene/Prop_Portal.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/CutScene/Prop_Portal.
+//
+// Properties and render states follow the extracted contract
+// (_re_work/shader_contracts/MMN_CutScene_Prop_Portal.contract.json).
+// Programs are transcribed from the D3D11 bytecode dumped from
+// AssetPackages/0733.blob chunk 146 into
+// _re_work/shader_contracts/MMN_CutScene_Prop_Portal.asm.txt.
+//
+// A stencil cap: the fragment program returns (0,0,0,0), so under SrcAlpha / OneMinusSrcAlpha
+// the colour target is left as it was and the pass only writes stencil (and depth when
+// _ZWrite is on).
+//
+// The shipped pass is tagged LightMode "BG", a client-only pass. It is left untagged here so
+// URP draws it as SRPDefaultUnlit.
 Shader "MMN/CutScene/Prop_Portal"
 {
     Properties
@@ -21,6 +31,7 @@ Shader "MMN/CutScene/Prop_Portal"
             "RenderType" = "Transparent"
             "RenderPipeline" = "UniversalPipeline"
         }
+        LOD 100
 
         Pass
         {
@@ -31,16 +42,20 @@ Shader "MMN/CutScene/Prop_Portal"
             ZTest LEqual
             Cull [_Cull]
 
+            Stencil
+            {
+                Ref [_StencilRef]
+                Comp [_StencilComp]
+                Pass [_StencilPass]
+                Fail Keep
+                ZFail Keep
+            }
+
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
-            #define MMN_FX_USE_DEPTH
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "../Include/MMN_FX_Common.hlsl"
-
 
             CBUFFER_START(UnityPerMaterial)
                 float _StencilRef;
@@ -50,28 +65,14 @@ Shader "MMN/CutScene/Prop_Portal"
                 float _Cull;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
-
-            Varyings vert(Attributes v)
+            float4 vert(float4 positionOS : POSITION) : SV_POSITION
             {
-                Varyings o = (Varyings)0;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
-                o.positionCS = p.positionCS;
-                o.positionWS = p.positionWS;
-                o.screenPos = p.positionNDC;
-                o.uv = v.uv;
-                o.color = v.color;
-                return o;
+                return TransformObjectToHClip(positionOS.xyz);
             }
 
-            half4 frag(Varyings i) : SV_Target
+            half4 frag() : SV_Target
             {
-                half4 tex = half4(1,1,1,1);
-                half texAlpha = tex.a;
-                half3 color = tex.rgb * i.color.rgb;
-                half alpha = saturate(texAlpha * i.color.a);
-                return half4(color, alpha);
+                return half4(0.0h, 0.0h, 0.0h, 0.0h);
             }
             ENDHLSL
         }

@@ -1,7 +1,22 @@
-// NOT-IMPLEMENTED: playable environment-FX shell for MMN/FX/Amplify shader/Stencil/FX_Dissolve_Div_Distortion_2C_Stencil.
-// Properties and render states follow the extracted original contract.
-// Fragment approximates FX_Default (main texture * vertex colour * intensity).
-// Dissolve / distortion / vertex-offset / stencil maths are not transcribed.
+// Recreation of the shipped MMN/FX/Amplify shader/Stencil/FX_Dissolve_Div_Distortion_2C_Stencil.
+//
+// Properties follow the extracted contract
+// (Contracts/Original/MMN_FX_Amplify_shader_Stencil_FX_Dissolve_Div_Distortion_2C_Stencil.contract.json).
+// Tags, render states and maths are read from the shader in
+// AssetPackages/0229.blob chunk 103; its D3D11 bytecode is dumped into
+// _re_work/shader_contracts/MMN_FX_Amplify_shader_Stencil_FX_Dissolve_Div_Distortion_2C_Stencil.asm.txt.
+//
+// TEXCOORD0.z = Custom1.x dissolve, subtracted from MainTex alpha * AddNoiseTex G and then
+// divided by (1 - dissolve). TEXCOORD0.w = Custom1.y distortion power (not saturated).
+// NoiseTex G + _Distortion_Offset distorts the MainTex UV. Twist shears both noise UVs.
+// NoiseTex scrolls with the wrapped FX time, AddNoiseTex with raw _Time.y.
+// Colour gradation reads the dissolved alpha, or the raw mesh U when _ColorGradation = UV.
+// There is no _EffectAlpha.
+// All three textures are sampled without _GlobalMipBias, hence PLATFORM_SAMPLE_TEXTURE2D.
+//
+// The shipped pass blends alpha with [_BlendSrc] [_BlendDst], same as colour.
+//
+// NOT-IMPLEMENTED: FOG_LINEAR (_FogReceive has no effect). DEBUG_DISPLAY.
 Shader "MMN/FX/Amplify shader/Stencil/FX_Dissolve_Div_Distortion_2C_Stencil"
 {
     Properties
@@ -28,7 +43,7 @@ Shader "MMN/FX/Amplify shader/Stencil/FX_Dissolve_Div_Distortion_2C_Stencil"
         [Toggle( _RAYCAST_ON )] _Raycast ("_Raycast", Float) = 1
         _NearPlaneDirectionValue ("nearPlaneDirectionValue", Vector) = (0,0.5,0,0)
         [Header(Custom.1.x     Dissolve)] [Header(Custom.1.y     Distortion Power)] [Header(Main Texture)] [Space()] _MainTex ("MainTex", 2D) = "white" {}
-        [ToggleUI] _Use_G_Channel_Alpha ("Use_G_Channel_Alpha", Float) = 0
+        [Toggle] _Use_G_Channel_Alpha ("Use_G_Channel_Alpha", Float) = 0
         [Header(Noise Texture)] [Space()] _NoiseTex ("NoiseTex", 2D) = "white" {}
         _Noise_X_Speed ("Noise_X_Speed", Float) = 1
         _Noise_Y_Speed ("Noise_Y_Speed", Float) = 1
@@ -63,23 +78,35 @@ Shader "MMN/FX/Amplify shader/Stencil/FX_Dissolve_Div_Distortion_2C_Stencil"
             "RenderType" = "Transparent"
             "RenderPipeline" = "UniversalPipeline"
         }
+        LOD 100
 
         Pass
         {
+            // No LightMode tag in the shipped pass, so URP draws it as SRPDefaultUnlit.
             Name "Unlit"
             Blend [_BlendSrc] [_BlendDst]
             BlendOp Add
             ZWrite Off
             ZTest [_ZTest]
             Cull [_CullMode]
+            Stencil
+            {
+                Ref [_StencilRef]
+                Comp [_StencilComp]
+                Pass [_StencilPass]
+                Fail Keep
+                ZFail Keep
+            }
 
             HLSLPROGRAM
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma shader_feature_local_fragment _RAYCAST_ON
+
             #define MMN_FX_USE_DEPTH
+
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "../Include/MMN_FX_Common.hlsl"
 
@@ -137,38 +164,75 @@ Shader "MMN/FX/Amplify shader/Stencil/FX_Dissolve_Div_Distortion_2C_Stencil"
                 float _CullMode;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; float3 positionWS : TEXCOORD2; float4 color : COLOR; };
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float4 uv0 : TEXCOORD0;
+                float4 color : COLOR;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float4 uv0 : TEXCOORD0;
+                float4 screenPos : TEXCOORD1;
+                float3 positionWS : TEXCOORD2;
+                float4 color : COLOR;
+            };
 
             Varyings vert(Attributes v)
             {
                 Varyings o = (Varyings)0;
-                VertexPositionInputs p = GetVertexPositionInputs(v.positionOS.xyz);
-                o.positionCS = p.positionCS;
-                o.positionWS = p.positionWS;
-                o.screenPos = p.positionNDC;
-                o.uv = v.uv * _MainTex_ST.xy + _MainTex_ST.zw;
+                VertexPositionInputs positions = GetVertexPositionInputs(v.positionOS.xyz);
+                o.positionCS = positions.positionCS;
+                o.positionWS = positions.positionWS;
+                o.screenPos = positions.positionNDC;
+                o.uv0 = v.uv0;
                 o.color = v.color;
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                half texAlpha = lerp(tex.a, tex.g, _Use_G_Channel_Alpha);
-                half3 color = lerp(tex.rgb * i.color.rgb, i.color.rgb, _Use_G_Channel_Alpha);
-                color *= _Intensity_Color;
-                color *= _MainColor.rgb;
-                half alpha = saturate(texAlpha * i.color.a * _Intensity_Alpha);
+                float2 noiseUV = i.uv0.xy * _NoiseTex_ST.xy + _NoiseTex_ST.zw;
+                noiseUV.y = noiseUV.x * _Twist + noiseUV.y;
+                noiseUV += MMN_FxTime() * float2(_Noise_X_Speed, _Noise_Y_Speed);
+                half noise = PLATFORM_SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).g;
+
+                float2 mainUV = i.uv0.xy * _MainTex_ST.xy + _MainTex_ST.zw
+                              + (noise + _Distortion_Offset)
+                              * float2(_Distortion_X_Power, _Distortion_Y_Power) * i.uv0.w;
+                half4 mainTex = PLATFORM_SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV);
+
+                float2 addUV = i.uv0.xy * _AddNoiseTex_ST.xy + _AddNoiseTex_ST.zw;
+                addUV.y = addUV.x * _Twist + addUV.y;
+                addUV += _Time.y * float2(_AddNoise_X_Speed, _AddNoise_Y_Speed);
+                half addNoise = PLATFORM_SAMPLE_TEXTURE2D(_AddNoiseTex, sampler_AddNoiseTex, addUV).g;
+
+                half dissolve = (half)i.uv0.z;
+                half mask = lerp(mainTex.a * addNoise, mainTex.g * addNoise, _Use_G_Channel_Alpha) - dissolve;
+                half gradeSrc = lerp(mask, (half)i.uv0.x, _ColorGradation);
+                half grade = saturate((gradeSrc + _Color_Offset) * _Color_Range);
+                half4 tint = lerp(_SubColor, _MainColor, grade);
+
+                half3 color = lerp(mainTex.rgb * tint.rgb, tint.rgb, _Use_G_Channel_Alpha)
+                            * _Intensity_Color * i.color.rgb;
+                half alpha = saturate(mask / (1.0h - dissolve) * _Intensity_Alpha)
+                           * tint.a * i.color.a;
+
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
                                            _NearPlaneDirectionMode, _NearPlaneDirectionValue,
                                            _RaycastMinimumAlpha, _NearPlaneDitherMode);
+                #ifdef _RAYCAST_ON
+                    alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
+                #endif
                 color = MMN_LightReceive(color, _LightReceive, _LightRatio);
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,
                                               _SoftParticleFarFadeDistance,
                                               _SoftParticleFadeOutRange);
+
                 MMN_ApplyModeTransition(color, alpha, _Mode, _TransitionValue, _SpawnTransition);
                 return half4(color, alpha);
             }

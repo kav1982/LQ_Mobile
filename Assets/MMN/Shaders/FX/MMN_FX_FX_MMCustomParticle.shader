@@ -1,17 +1,37 @@
-// Playable reconstruction of MMN/FX/FX_MMCustomParticle from the extracted contract.
-// Original GPU bytecode was not recovered; vertex particle sim, flipbook UVs, colour/size
-// over life and billboarding follow the material property names and the stacked-quad mesh
-// (N unit quads at the origin, vertex colour.r = per-particle seed).
+// Recreation of the shipped MMN/FX/FX_MMCustomParticle.
 //
-// NOT-IMPLEMENTED: FOG_LINEAR (client fog globals). DEBUG_DISPLAY.
-// NOT-IMPLEMENTED: true scene raycast-to-ground. _RAYCAST_ON uses the same harftone clip
-//                  as the rest of the FX family.
+// Properties and render states follow the extracted contract
+// (Contracts/Original/MMN_FX_FX_MMCustomParticle.contract.json).
+// Maths are read from the shader in AssetPackages/Starter/0011.blob chunk 87; its D3D11
+// bytecode is dumped into _re_work/shader_contracts/MMN_FX_FX_MMCustomParticle.asm.txt.
+//
+// A whole particle system in the vertex stage. The mesh is a stack of quads; vertex colour R
+// (+ _RamdomSeed) is hashed into three random numbers per quad.
+//   life      frac(_Time.y * _ParticleSpeed + R * _FlowConstant), or frac(_ManualTime + ...)
+//   size      lerp(_StartSize, _EndSize, life) + sin(life * _SizeWaveTimeSpeed) * _SizeWave,
+//             times _SizeRandom spread, _Scale.xy and the object's X / Y axis lengths
+//   rotation  _RotationSpeed * _Time.y + _Rotation, fed to sincos as is (radians)
+//   position  spawn point in +-_EmitterDimention, spun by the orbital speeds * life * 2pi,
+//             plus (direction * velocity + (wind + gravity) * life^2) * life
+//   flipbook  frame from life (_MatchParticleLife) or from _Time.y * _FlipbookSpeed
+//   alpha     min(life^_StartAlpha * (1 - life)^_EndAlpha, 1), colour lerps on life^0.45
+// _LightReceive tints in the vertex stage. The fragment always fades against scene depth
+// (saturate(sceneEyeDepth - |viewZ|)), on top of the optional soft particle fade.
+// _DebugColor outputs the shipped debug interpolator, which the vertex stage leaves at 0.
+// The shipped _GLOBAL_OPTION_VERY_LOW variants only reorder instructions; not declared here.
+//
+// The shipped SubShader is tagged "RenderPipeline" = "UniversalRenderPipeline", which stock
+// URP does not match; it is "UniversalPipeline" here so the SubShader is used.
+// The shipped pass blends alpha with [_BlendSrc] [_BlendDst], same as colour.
+// _Global_Night2Day is a client global. Unset it is 0, which reads as night.
+//
+// NOT-IMPLEMENTED: FOG_LINEAR (_FogReceive has no effect).
 Shader "MMN/FX/FX_MMCustomParticle"
 {
     Properties
     {
         _RamdomSeed ("不是高达种子，是随机种子", Float) = 0
-        [ToggleUI] _Billboard ("广告牌开启", Float) = 1
+        [Toggle] _Billboard ("广告牌开启", Float) = 1
         _EmitterDimention ("发射器尺寸", Vector) = (0.1,0.1,0.1,1)
         _FlowConstant ("流动常数（0为Burst）", Range(0, 1)) = 1
         _StartSize ("粒子起始大小", Float) = 0.5
@@ -29,14 +49,14 @@ Shader "MMN/FX/FX_MMCustomParticle"
         _OrbitalSpeedMax ("Orbital Max (xyz)", Vector) = (0,0,0,0)
         _Wind ("风", Vector) = (0,0,0,0)
         _Gravity ("重力", Vector) = (0,0,0,0)
-        [ToggleUI] _IfRandomRotation ("旋转方向随机？", Float) = 0
-        [ToggleUI] _IfRandomRotationStart ("起始旋转角度随机？", Float) = 0
+        [Toggle] _IfRandomRotation ("旋转方向随机？", Float) = 0
+        [Toggle] _IfRandomRotationStart ("起始旋转角度随机？", Float) = 0
         _RotationSpeed ("旋转速度", Float) = 0
         _Rotation ("初始旋转角度", Float) = 0
         _BaseMap ("基础贴图", 2D) = "white" {}
         _Flipbook ("序列帧 XY", Vector) = (1,1,0,0)
         _FlipbookSpeed ("序列帧速度", Float) = 1
-        [ToggleUI] _MatchParticleLife ("与粒子生命周期匹配？", Float) = 0
+        [Toggle] _MatchParticleLife ("与粒子生命周期匹配？", Float) = 0
         _StartColor ("粒子起始颜色", Color) = (1,1,1,1)
         _EndColor ("粒子结束颜色", Color) = (1,1,1,1)
         _StartAlpha ("粒子起始透明度", Range(0.1, 10)) = 0.1
@@ -44,16 +64,16 @@ Shader "MMN/FX/FX_MMCustomParticle"
         [Toggle(_DISSOLVE_FEATURE)] _IsDissolve ("开启溶解", Float) = 0
         _DissolveMap ("溶解贴图", 2D) = "gray" {}
         _DissolveAmount ("溶解进度", Range(0, 1)) = 1
-        [ToggleUI] _DissolveCutoff ("开启溶解裁剪？", Float) = 1
+        [Toggle] _DissolveCutoff ("开启溶解裁剪？", Float) = 1
         _DissolveEdgeColor ("溶解边缘颜色", Color) = (0,0,0,0)
         _DissolveEdgeWidth ("溶解边缘宽度", Range(0, 1)) = 0.5
         [KeywordEnum(Default, OnlyDay, OnlyNight)] _Day_Alpha ("昼夜可见性", Float) = 0
-        [ToggleUI] _IsDebugTime ("使用手动时间", Float) = 0
+        [Toggle] _IsDebugTime ("使用手动时间", Float) = 0
         _ManualTime ("手动时间控制", Range(0, 1)) = 0
-        [ToggleUI] _DebugColor ("使用调试颜色", Float) = 0
-        [ToggleUI] _LightReceive ("接收光照？", Float) = 0
+        [Toggle] _DebugColor ("使用调试颜色", Float) = 0
+        [Toggle] _LightReceive ("接收光照？", Float) = 0
         _LightRatio ("lightRatio", Range(0, 1)) = 1
-        [ToggleUI] _FogReceive ("接收雾效？", Float) = 0
+        [Toggle] _FogReceive ("接收雾效？", Float) = 0
         [ToggleUI] _NearPlaneAlpha ("NearPlaneAlpha", Range(0, 18)) = 0
         _NearPlaneAlphaEdge ("NearPlaneAlphaEdge", Vector) = (0.1,1,2,4)
         [ToggleUI] _NearPlaneInvertDistance ("NearPlaneInvertDistance", Range(0, 1)) = 0
@@ -88,7 +108,8 @@ Shader "MMN/FX/FX_MMCustomParticle"
 
         Pass
         {
-            Name "Unlit"
+            // Unnamed and without a LightMode tag in the shipped shader, so URP draws it as
+            // SRPDefaultUnlit.
             Blend [_BlendSrc] [_BlendDst]
             BlendOp Add
             ZWrite Off
@@ -99,11 +120,12 @@ Shader "MMN/FX/FX_MMCustomParticle"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
-            #pragma shader_feature_local _RAYCAST_ON
-            #pragma shader_feature_local _DISSOLVE_FEATURE
+            #pragma shader_feature_local_fragment _RAYCAST_ON
+            #pragma shader_feature_local_fragment _DISSOLVE_FEATURE
+
             #define MMN_FX_USE_DEPTH
+
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "../Include/MMN_FX_Common.hlsl"
 
@@ -115,256 +137,214 @@ Shader "MMN/FX/FX_MMCustomParticle"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 float4 _DissolveMap_ST;
+                float4 _EmitterDimention;
+                float4 _Scale;
+                float4 _ParticleDirection;
+                float4 _OrbitalSpeedMin;
+                float4 _OrbitalSpeedMax;
+                float4 _Wind;
+                float4 _Gravity;
+                float4 _Flipbook;
+                half4 _StartColor;
+                half4 _EndColor;
+                half4 _DissolveEdgeColor;
+                float4 _NearPlaneAlphaEdge;
+                float4 _NearPlaneDirectionValue;
                 float _RamdomSeed;
                 float _Billboard;
-                float4 _EmitterDimention;
                 float _FlowConstant;
                 float _StartSize;
                 float _EndSize;
                 float _SizeRandom;
-                float4 _Scale;
                 float _SizeWave;
                 float _SizeWaveTimeSpeed;
                 float _ParticleSpeed;
                 float _ParticleSpread;
                 float _ParticleVelocityStart;
                 float _ParticleVelocityEnd;
-                float4 _ParticleDirection;
-                float4 _OrbitalSpeedMin;
-                float4 _OrbitalSpeedMax;
-                float4 _Wind;
-                float4 _Gravity;
                 float _IfRandomRotation;
                 float _IfRandomRotationStart;
                 float _RotationSpeed;
                 float _Rotation;
-                float4 _Flipbook;
                 float _FlipbookSpeed;
                 float _MatchParticleLife;
-                float4 _StartColor;
-                float4 _EndColor;
                 float _StartAlpha;
                 float _EndAlpha;
-                float _IsDissolve;
-                float _DissolveAmount;
-                float _DissolveCutoff;
-                float4 _DissolveEdgeColor;
-                float _DissolveEdgeWidth;
-                float _Day_Alpha;
+                half _IsDissolve;
+                half _DissolveAmount;
+                half _DissolveCutoff;
+                half _DissolveEdgeWidth;
+                half _Day_Alpha;
                 float _IsDebugTime;
                 float _ManualTime;
-                float _DebugColor;
-                float _LightReceive;
-                float _LightRatio;
-                float _FogReceive;
-                float _NearPlaneAlpha;
-                float4 _NearPlaneAlphaEdge;
-                float _NearPlaneInvertDistance;
-                float _NearPlaneDitherMode;
-                float _NearPlaneDirectionMode;
-                float4 _NearPlaneDirectionValue;
-                float _SoftParticle;
+                half _DebugColor;
+                half _LightReceive;
+                half _LightRatio;
+                half _FogReceive;
+                half _NearPlaneAlpha;
+                half _NearPlaneInvertDistance;
+                half _NearPlaneDitherMode;
+                half _NearPlaneDirectionMode;
+                half _SoftParticle;
                 float _SoftParticleNearFadeDistance;
                 float _SoftParticleFarFadeDistance;
-                float _SoftParticleFadeOutRange;
-                float _Raycast;
-                float _RaycastHarftoneClip;
-                float _RaycastMinimumAlpha;
-                float _TransitionValue;
-                float _SpawnTransition;
-                float _BlendMode;
-                float _CullMode;
-                float _ZTest;
-                float _BlendSrc;
-                float _BlendDst;
+                half _SoftParticleFadeOutRange;
+                half _Raycast;
+                half _RaycastHarftoneClip;
+                half _RaycastMinimumAlpha;
+                half _TransitionValue;
+                half _SpawnTransition;
+                half _BlendMode;
+                half _CullMode;
+                half _ZTest;
+                half _BlendSrc;
+                half _BlendDst;
             CBUFFER_END
 
             struct Attributes
             {
                 float4 positionOS : POSITION;
-                float2 uv : TEXCOORD0;
                 float4 color : COLOR;
+                float2 uv0 : TEXCOORD0;
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float2 uv : TEXCOORD0;
+                float life : COLOR;
+                float4 uv : TEXCOORD0;          // xy flipbook UV, w alpha over life
                 float4 screenPos : TEXCOORD1;
                 float3 positionWS : TEXCOORD2;
-                float4 color : COLOR;
-                float life : TEXCOORD3;
+                half4 color : TEXCOORD3;
             };
 
-            float MMN_Hash11(float p)
+            // The shipped integer mix: one seed in, three 32 bit hashes out.
+            float3 ParticleHashBits(float seed)
             {
-                p = frac(p * 0.1031);
-                p *= p + 33.33;
-                p *= p + p;
-                return frac(p);
+                uint n = (uint)(int)round(seed * 255.0);
+                uint a = n ^ 0x41c64e6du;
+                uint b = (n + a) ^ n;
+                uint c = (b * 0x08088405u) ^ a;
+                uint d = c + n;
+                uint e = d ^ a;
+                uint f = b * 0x08088405u + e;
+                uint h = (f * d + a) * 0x27d4eb2du;
+                uint i = (h << 3) ^ d;
+                uint j = (i << 3) + f;
+                return float3(h, j, i);
             }
 
-            float MMN_ParticleHash(float seed, float salt)
-            {
-                return MMN_Hash11(seed * 17.13 + _RamdomSeed * 0.013 + salt);
-            }
-
-            float3 MMN_ConeDir(float3 baseDir, float spreadDeg, float seed)
-            {
-                float3 dir = baseDir;
-                float len = length(dir);
-                dir = len > 1e-5 ? dir / len : float3(0.0, 1.0, 0.0);
-
-                float spread = radians(max(spreadDeg, 0.0)) * 0.5;
-                float a = MMN_ParticleHash(seed, 1.1) * 6.2831853;
-                float z = lerp(cos(spread), 1.0, MMN_ParticleHash(seed, 2.3));
-                float r = sqrt(max(1.0 - z * z, 0.0));
-                float3 local = float3(cos(a) * r, sin(a) * r, z);
-
-                float3 up = abs(dir.y) < 0.999 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
-                float3 t = normalize(cross(up, dir));
-                float3 b = cross(dir, t);
-                return normalize(t * local.x + b * local.y + dir * local.z);
-            }
-
-            float3 MMN_RotateAxis(float3 v, float3 axis, float angle)
+            float2 Rotate2D(float2 p, float angle)
             {
                 float s, c;
                 sincos(angle, s, c);
-                return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
-            }
-
-            float2 MMN_FlipbookUV(float2 uv, float2 tiles, float frame, float loop)
-            {
-                tiles = max(tiles, float2(1.0, 1.0));
-                float2 tileSize = 1.0 / tiles;
-                float count = tiles.x * tiles.y;
-                float f = loop > 0.5
-                    ? floor(fmod(max(frame, 0.0), count))
-                    : floor(clamp(frame, 0.0, count - 0.001));
-                float col = fmod(f, tiles.x);
-                float row = floor(f / tiles.x);
-                // PNG frame 0 is top-left; Unity UV y=0 is bottom, so invert the row.
-                float2 cell = float2(col, tiles.y - 1.0 - row);
-                float2 inset = tileSize * 0.02;
-                return uv * (tileSize - 2.0 * inset) + cell * tileSize + inset;
+                return mul(float2x2(c, -s, s, c), p);
             }
 
             Varyings vert(Attributes v)
             {
                 Varyings o = (Varyings)0;
 
-                float seed = v.color.r;
-                float fxTime = MMN_FxTime();
-                float life = frac(fxTime * max(_ParticleSpeed, 1e-4) + seed * _FlowConstant);
-                life = _IsDebugTime > 0.5 ? saturate(_ManualTime) : life;
+                float3 bits = ParticleHashBits(v.color.r + _RamdomSeed);
+                float3 rnd = bits * 2.3283064365386963e-10;                // [0, 1)
+                float3 rndSigned = bits * 4.6566128730773926e-10 - 1.0;    // [-1, 1)
+                float rndAvg = (rnd.x + rnd.y + rnd.z) / 3.0;
 
-                float3 spawnOS = (float3(
-                    MMN_ParticleHash(seed, 3.7),
-                    MMN_ParticleHash(seed, 4.9),
-                    MMN_ParticleHash(seed, 6.1)) * 2.0 - 1.0) * _EmitterDimention.xyz * 0.5;
+                float2 quad = v.positionOS.xy * _Scale.xy;
+                quad *= _SizeRandom * ((rndAvg * 2.0 - 1.0) * 3.0 - 1.0) + 1.0;
 
-                float3 dirOS = MMN_ConeDir(_ParticleDirection.xyz, _ParticleSpread, seed);
-                float speed = lerp(_ParticleVelocityStart, _ParticleVelocityEnd, life);
-                float3 posOS = spawnOS + dirOS * (speed * life);
+                float rotation = _RotationSpeed * _Time.y + _Rotation;
+                rotation = _IfRandomRotationStart == 1.0 ? rndSigned.y * 180.0 + rotation : rotation;
+                rotation = _IfRandomRotation == 1.0 ? sign(rndSigned.x) * rotation : rotation;
+                quad = Rotate2D(quad, rotation);
+                quad *= float2(length(UNITY_MATRIX_M._m00_m10_m20), length(UNITY_MATRIX_M._m01_m11_m21));
 
-                float3 posWS = TransformObjectToWorld(posOS);
-                float3 emitterWS = TransformObjectToWorld(float3(0.0, 0.0, 0.0));
-                posWS += _Gravity.xyz * (0.5 * life * life) + _Wind.xyz * life;
+                bool manualTime = _IsDebugTime == 1.0;
+                float life = frac((manualTime ? _ManualTime : _Time.y)
+                                  * (manualTime ? 1.0 : _ParticleSpeed)
+                                  + v.color.r * _FlowConstant);
 
-                float3 orb = lerp(_OrbitalSpeedMin.xyz, _OrbitalSpeedMax.xyz,
-                                  MMN_ParticleHash(seed, 7.3));
-                float3 rel = posWS - emitterWS;
-                rel = MMN_RotateAxis(rel, float3(1, 0, 0), orb.x * life);
-                rel = MMN_RotateAxis(rel, float3(0, 1, 0), orb.y * life);
-                rel = MMN_RotateAxis(rel, float3(0, 0, 1), orb.z * life);
-                posWS = emitterWS + rel;
+                quad *= lerp(_StartSize, _EndSize, life) + sin(life * _SizeWaveTimeSpeed) * _SizeWave;
 
-                float size = lerp(_StartSize, _EndSize, life);
-                float sizeRand = lerp(1.0 - _SizeRandom, 1.0 + _SizeRandom, MMN_ParticleHash(seed, 8.5));
-                size *= sizeRand;
-                size *= 1.0 + sin(fxTime * _SizeWaveTimeSpeed + seed * 6.2831853) * _SizeWave;
-                float2 quadScale = _Scale.xy * size;
+                // Camera facing: right is mirrored, the quad's own Z runs along the camera's
+                // backward axis.
+                float3 objectPosWS = UNITY_MATRIX_M._m03_m13_m23;
+                float3 billboardWS = mul((float3x3)UNITY_MATRIX_I_V, float3(-quad.x, quad.y, v.positionOS.z))
+                                   + objectPosWS;
+                float3 localPos = _Billboard == 1.0
+                    ? TransformWorldToObject(billboardWS)
+                    : float3(quad, v.positionOS.z);
 
-                // _Rotation is degrees. _RotationSpeed is radians over the particle's life
-                // (waterfall=1 ≈ 57°, leaves=3..5 ≈ a three-quarter tumble). Multiplying by
-                // 2π treated speed 1 as a full revolution and spun the flipbook with the quad.
-                float rot = radians(_Rotation);
-                rot += _IfRandomRotationStart > 0.5 ? MMN_ParticleHash(seed, 9.7) * 6.2831853 : 0.0;
-                float rotSign = 1.0;
-                if (_IfRandomRotation > 0.5)
-                    rotSign = MMN_ParticleHash(seed, 10.9) > 0.5 ? 1.0 : -1.0;
-                rot += _RotationSpeed * life * rotSign;
+                // Spawn point, spun about X, then Y, then Z.
+                float3 orbit = lerp(_OrbitalSpeedMin.xyz, _OrbitalSpeedMax.xyz, rnd) * (life * 6.28318);
+                float3 spawn = rndSigned * _EmitterDimention.xyz;
+                spawn.yz = Rotate2D(spawn.yz, orbit.x);
+                spawn.zx = Rotate2D(spawn.zx, orbit.y);
+                spawn.xy = Rotate2D(spawn.xy, orbit.z);
 
-                float3 axisRight, axisUp;
-                if (_Billboard > 0.5)
-                {
-                    axisRight = UNITY_MATRIX_I_V._m00_m10_m20;
-                    axisUp = UNITY_MATRIX_I_V._m01_m11_m21;
-                }
-                else
-                {
-                    axisRight = TransformObjectToWorldDir(float3(1.0, 0.0, 0.0), false);
-                    axisUp = TransformObjectToWorldDir(float3(0.0, 1.0, 0.0), false);
-                }
+                float3 direction = normalize(normalize(_ParticleDirection.xyz)
+                                             + rndSigned * ((_ParticleSpread + 1e-5) / 180.0));
+                float3 forceOS = TransformWorldToObject(_Wind.xyz + _Gravity.xyz + objectPosWS);
+                float velocity = lerp(_ParticleVelocityStart, _ParticleVelocityEnd, life);
+                float3 positionOS = localPos + spawn
+                                  + (direction * velocity + forceOS * (life * life)) * life;
 
-                float s, c;
-                sincos(rot, s, c);
-                float2 corner = v.positionOS.xy;
-                float2 rcorner = float2(corner.x * c - corner.y * s, corner.x * s + corner.y * c);
-                posWS += axisRight * (rcorner.x * quadScale.x) + axisUp * (rcorner.y * quadScale.y);
-
-                o.positionWS = posWS;
-                o.positionCS = TransformWorldToHClip(posWS);
+                o.positionWS = TransformObjectToWorld(positionOS);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.screenPos = ComputeScreenPos(o.positionCS);
-
-                float2 uv = v.uv * _BaseMap_ST.xy + _BaseMap_ST.zw;
-                float2 tiles = max(_Flipbook.xy, float2(1.0, 1.0));
-                float frameCount = tiles.x * tiles.y;
-                float frame = _MatchParticleLife > 0.5
-                    ? life * frameCount * max(_FlipbookSpeed, 0.0)
-                    : (fxTime * _FlipbookSpeed + seed) * frameCount;
-                o.uv = MMN_FlipbookUV(uv, tiles, frame, _MatchParticleLife > 0.5 ? 0.0 : 1.0);
-
-                float4 particleCol = lerp(_StartColor, _EndColor, life);
-                particleCol.a = lerp(_StartAlpha, _EndAlpha, life);
-                o.color = _DebugColor > 0.5 ? float4(seed, seed, seed, 1.0) : particleCol;
                 o.life = life;
+
+                float frameCount = _Flipbook.x * _Flipbook.y;
+                float frame = _MatchParticleLife == 1.0
+                    ? life * frameCount
+                    : (frac(_Time.y * _FlipbookSpeed) + rndAvg) * (frameCount - 1.0);
+                float index = floor(fmod(frame + 1e-5, frameCount));
+                float2 tile = 1.0 / _Flipbook.xy;
+                float row = floor((index + 0.5) * tile.x);
+                float column = index - _Flipbook.x * row;
+                o.uv.xy = (float2(column, _Flipbook.y - (row + 1.0)) + v.uv0) * tile;
+                o.uv.w = min(pow(life, _StartAlpha) * pow(1.0 - life, _EndAlpha), 1.0);
+
+                float3 light = _LightReceive == 1.0
+                    ? _LightRatio * (saturate(_MainLightColor.rgb + _Global_GILightMulti.rgb) - 1.0) + 1.0
+                    : 1.0;
+                o.color = lerp(_StartColor, _EndColor, pow(life, 0.45)) * float4(light, 1.0);
                 return o;
             }
 
             half4 frag(Varyings i) : SV_Target
             {
-                half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv);
-                half texAlpha = tex.a;
-                half3 color = tex.rgb * i.color.rgb;
-                half alpha = texAlpha * i.color.a;
+                if (_DebugColor == 1.0)
+                    return half4(0.0h, 0.0h, 0.0h, 1.0h);
 
-                half daylight = saturate(_Global_Night2Day);
-                half timeOfDay = lerp(1.0h, daylight, saturate(_Day_Alpha));
-                timeOfDay += saturate(_Day_Alpha - 1.0h) * (1.0h - 2.0h * timeOfDay);
-                alpha *= timeOfDay;
+                half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv.xy);
+                half3 color = tex.rgb * i.color.rgb;
 
                 #if defined(_DISSOLVE_FEATURE)
-                if (_IsDissolve > 0.5)
-                {
                     half dissolve = SAMPLE_TEXTURE2D(_DissolveMap, sampler_DissolveMap,
-                        i.uv * _DissolveMap_ST.xy + _DissolveMap_ST.zw).r;
-                    half threshold = lerp(1.0h - (half)_DissolveAmount, 1.0h, (half)i.life);
-                    half edge = (half)_DissolveEdgeWidth;
-                    if (_DissolveCutoff > 0.5)
-                    {
-                        half clipV = dissolve - threshold;
-                        color += _DissolveEdgeColor.rgb * (half)_DissolveEdgeColor.a *
-                                 saturate(1.0h - abs(clipV) / max(edge, 1e-4h));
-                        clip(clipV);
-                    }
-                    else
-                    {
-                        alpha *= saturate((dissolve - threshold + edge) / max(edge, 1e-4h));
-                    }
-                }
+                        i.uv.xy * _DissolveMap_ST.xy + _DissolveMap_ST.zw).r;
+                    half threshold = saturate((half)i.life * _DissolveAmount);
+                    half edge = saturate(1.0h - abs(dissolve - threshold) / _DissolveEdgeWidth)
+                              * _DissolveEdgeColor.a;
+                    color = lerp(color, _DissolveEdgeColor.rgb, edge);
                 #endif
+
+                float2 screenUV = i.screenPos.xy / i.screenPos.w;
+                float sceneEye = LinearEyeDepth(SampleSceneDepth(screenUV), _ZBufferParams);
+                float viewZ = mul(UNITY_MATRIX_V, float4(i.positionWS, 1.0)).z;
+                half alpha = tex.a * saturate(saturate(sceneEye - abs(viewZ)) * (i.uv.w * i.color.a));
+
+                #if defined(_DISSOLVE_FEATURE)
+                    alpha *= _DissolveCutoff == 1.0
+                        ? step(threshold, dissolve)
+                        : smoothstep(threshold - _DissolveEdgeWidth, threshold + _DissolveEdgeWidth, dissolve);
+                #endif
+
+                // _Day_Alpha 0 always, 1 fades in with daylight, 2 fades out with it.
+                half daylight = saturate((half)_Global_Night2Day);
+                half dayNight = lerp(1.0h, daylight, saturate(_Day_Alpha));
+                dayNight = saturate(saturate(_Day_Alpha - 1.0h) * (1.0h - 2.0h * dayNight) + dayNight);
+                alpha = saturate(alpha * dayNight);
 
                 alpha *= MMN_NearPlaneFade(i.positionWS, i.screenPos, _NearPlaneAlpha,
                                            _NearPlaneAlphaEdge, _NearPlaneInvertDistance,
@@ -373,13 +353,14 @@ Shader "MMN/FX/FX_MMCustomParticle"
                 #ifdef _RAYCAST_ON
                     alpha *= saturate(max(1.0h - _RaycastHarftoneClip, _RaycastMinimumAlpha));
                 #endif
-                color = MMN_LightReceive(color, _LightReceive, _LightRatio);
+
                 alpha *= MMN_SoftParticleFade(i.screenPos, _SoftParticle,
                                               _SoftParticleNearFadeDistance,
                                               _SoftParticleFarFadeDistance,
                                               _SoftParticleFadeOutRange);
+
                 MMN_ApplyModeTransition(color, alpha, _BlendMode, _TransitionValue, _SpawnTransition);
-                return half4(color, saturate(alpha));
+                return half4(color, alpha);
             }
             ENDHLSL
         }
