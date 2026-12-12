@@ -216,11 +216,11 @@ Shader "MMN/FX/Amplify shader/FX_BossArea_01"
                 half4 tint = lerp(_SubColor, _MainColor, gradation);
                 half3 color = lerp(tex.rgb * tint.rgb, tint.rgb, _Use_G_Channel_Alpha) * _Intensity_Color * i.color.rgb;
 
-                // Fades past 5 m from the player, or with _IsWorldPivot past _WorldPivotAndRadius.w
-                // of the pivot's ground distance minus the player's distance.
+                // Fades past 5 m from the player, or with _IsWorldPivot once the player's ground
+                // distance from the pivot passes _WorldPivotAndRadius.w.
                 float playerDist = length(i.positionWS - _Global_pos.xyz);
                 float pivotDist = length(_Global_pos.xz - _WorldPivotAndRadius.xz);
-                float areaDist = lerp(playerDist, pivotDist - playerDist, _IsWorldPivot);
+                float areaDist = lerp(playerDist, pivotDist, _IsWorldPivot);
                 float areaRadius = lerp(5.0, _WorldPivotAndRadius.w, _IsWorldPivot);
                 half area = max(1.0 - saturate((areaDist - areaRadius) / (_DistanceBias + 0.01)), _MinimumAlpha);
                 area = lerp(area, 1.0h, (half)unity_OrthoParams.w);

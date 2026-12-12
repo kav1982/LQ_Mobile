@@ -7,7 +7,6 @@
 // _re_work/shader_contracts/MMN_FX_Amplify_shader_FX_Dissolve_Div_Offset_Fresnel.asm.txt.
 //
 // TEXCOORD0.z = Custom1.x dissolve. TEXCOORD0.w = Custom1.y MainTex UV.x offset.
-// Mesh + GPU instancing reads Custom1 from the particle instance buffer.
 // Noise and AlphaTex are sampled in G. Fresnel is a smoothstep NdotV rim.
 //
 // NOT-IMPLEMENTED: FOG_LINEAR (client fog globals divide by zero when unset).
@@ -86,8 +85,6 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset_Fresnel"
             #pragma vertex vert
             #pragma fragment frag
             #pragma shader_feature_local_fragment _RAYCAST_ON
-            #pragma multi_compile_instancing
-            #pragma instancing_options procedural:ParticleInstancingSetup
 
             #define MMN_FX_USE_DEPTH
 
@@ -95,7 +92,6 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset_Fresnel"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "../Include/MMN_FX_Common.hlsl"
-            #include "../Include/MMN_FX_ParticlesInstancing.hlsl"
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             TEXTURE2D(_NoiseTex); SAMPLER(sampler_NoiseTex);
@@ -152,7 +148,6 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset_Fresnel"
                 float3 normalOS : NORMAL;
                 float4 uv0 : TEXCOORD0;
                 float4 color : COLOR;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct Varyings
@@ -168,10 +163,8 @@ Shader "MMN/FX/Amplify shader/FX_Dissolve_Div_Offset_Fresnel"
             Varyings vert(Attributes v)
             {
                 Varyings o = (Varyings)0;
-                UNITY_SETUP_INSTANCE_ID(v);
                 float4 uv0 = v.uv0;
                 float4 color = v.color;
-                MMN_ApplyParticleInstance(uv0, color);
                 VertexPositionInputs positions = GetVertexPositionInputs(v.positionOS.xyz);
                 o.positionCS = positions.positionCS;
                 o.positionWS = positions.positionWS;
