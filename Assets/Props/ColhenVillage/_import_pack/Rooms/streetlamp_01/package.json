@@ -1,0 +1,290 @@
+{
+  "id": "streetlamp_01",
+  "category": "Rooms",
+  "title": "streetlamp_01",
+  "source": {
+    "seedBundle": "dedicated_bundle_8afadbae",
+    "blob": "AssetPackages/0447.blob",
+    "chunk": 177,
+    "closureBundles": 9
+  },
+  "beachAABB": null,
+  "meshes": [
+    {
+      "name": "StreetLamp_01_LOD1",
+      "vertexCount": 191,
+      "submeshCount": 2,
+      "flags": 15,
+      "indexCounts": [
+        261,
+        24
+      ],
+      "file": "StreetLamp_01_LOD1.mmesh",
+      "pathID": -8151599846096753716,
+      "key": "StreetLamp_01_LOD1",
+      "boundsMin": [
+        -0.551,
+        -0.029,
+        -0.623
+      ],
+      "boundsMax": [
+        1.416,
+        4.088,
+        0.359
+      ]
+    },
+    {
+      "name": "StreetLamp_01",
+      "vertexCount": 1125,
+      "submeshCount": 2,
+      "flags": 15,
+      "indexCounts": [
+        1854,
+        24
+      ],
+      "file": "StreetLamp_01.mmesh",
+      "pathID": 8194319737081143653,
+      "key": "StreetLamp_01",
+      "boundsMin": [
+        -0.551,
+        -0.029,
+        -0.623
+      ],
+      "boundsMax": [
+        1.433,
+        4.088,
+        0.359
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "StreetLamp_01_LOD",
+      "key": "StreetLamp_01_LOD",
+      "pathID": 6821075223028317017,
+      "shader": "MMN/BG/SimpleLitLOD",
+      "file": "StreetLamp_01_LOD.json"
+    },
+    {
+      "name": "LampLight_00",
+      "key": "LampLight_00",
+      "pathID": 9065176064062911529,
+      "shader": "MMN/BG/WindowGlass",
+      "file": "LampLight_00.json"
+    },
+    {
+      "name": "StreetLamp_01",
+      "key": "StreetLamp_01",
+      "pathID": -2662121592111471602,
+      "shader": "MMN/BG/SimpleLit",
+      "file": "StreetLamp_01.json"
+    }
+  ],
+  "textures": [
+    "StreetLamp_01.png"
+  ],
+  "textureSettings": {
+    "StreetLamp_01.png": {
+      "colorSpace": 1,
+      "mipCount": 9,
+      "wrapU": 0,
+      "wrapV": 0,
+      "filterMode": 1,
+      "aniso": 1
+    }
+  },
+  "hierarchy": [
+    {
+      "name": "StreetLamp_01_LOD1",
+      "pathID": -5102546578037762090,
+      "parent": 3579571918712566978,
+      "active": true,
+      "localPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "worldPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "localRotation": [
+        -0.0,
+        -0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": "StreetLamp_01_LOD1",
+      "meshName": "StreetLamp_01_LOD1",
+      "meshBinding": "name",
+      "duplicateSlot": false,
+      "materialPathIDs": [
+        6821075223028317017,
+        9065176064062911529
+      ],
+      "materialKeys": [
+        "StreetLamp_01_LOD",
+        "LampLight_00"
+      ],
+      "materialNames": [
+        "StreetLamp_01_LOD",
+        "LampLight_00"
+      ],
+      "hasRenderer": true,
+      "components": [
+        "Transform",
+        "MeshFilter",
+        "MeshRenderer"
+      ]
+    },
+    {
+      "name": "StreetLamp_01",
+      "pathID": -1225954909231475060,
+      "parent": null,
+      "active": true,
+      "localPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "worldPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "localRotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": null,
+      "meshName": null,
+      "meshBinding": null,
+      "duplicateSlot": false,
+      "materialPathIDs": [],
+      "materialKeys": [],
+      "materialNames": [],
+      "hasRenderer": false,
+      "components": [
+        "Transform"
+      ]
+    },
+    {
+      "name": "DayLightPoint Light",
+      "pathID": 2694263166567811421,
+      "parent": -1225954909231475060,
+      "active": true,
+      "localPosition": [
+        1.1150000095367432,
+        2.0450000762939453,
+        0.0
+      ],
+      "worldPosition": [
+        1.115,
+        2.045,
+        0.0
+      ],
+      "localRotation": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": null,
+      "meshName": null,
+      "meshBinding": null,
+      "duplicateSlot": false,
+      "materialPathIDs": [],
+      "materialKeys": [],
+      "materialNames": [],
+      "hasRenderer": false,
+      "components": [
+        "Transform",
+        "Light",
+        "MonoBehaviour",
+        "MonoBehaviour"
+      ],
+      "script": {
+        "class": "LightDayNightControl",
+        "fields": {
+          "m_Enabled": 1,
+          "m_Name": "",
+          "isOnDuringNight": 1
+        }
+      }
+    },
+    {
+      "name": "StreetLamp_01",
+      "pathID": 3579571918712566978,
+      "parent": -1225954909231475060,
+      "active": true,
+      "localPosition": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "worldPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "localRotation": [
+        2.1855694143368964e-08,
+        0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": "StreetLamp_01",
+      "meshName": "StreetLamp_01",
+      "meshBinding": "name",
+      "duplicateSlot": false,
+      "materialPathIDs": [
+        -2662121592111471602,
+        9065176064062911529
+      ],
+      "materialKeys": [
+        "StreetLamp_01",
+        "LampLight_00"
+      ],
+      "materialNames": [
+        "StreetLamp_01",
+        "LampLight_00"
+      ],
+      "hasRenderer": true,
+      "components": [
+        "Transform",
+        "MeshFilter",
+        "MeshRenderer"
+      ]
+    }
+  ],
+  "shaders": [
+    "MMN/BG/SimpleLit",
+    "MMN/BG/SimpleLitLOD",
+    "MMN/BG/WindowGlass"
+  ],
+  "unresolvedMaterials": [],
+  "nodesMissingMesh": []
+}

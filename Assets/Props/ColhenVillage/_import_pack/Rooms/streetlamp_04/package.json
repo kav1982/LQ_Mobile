@@ -1,0 +1,236 @@
+{
+  "id": "streetlamp_04",
+  "category": "Rooms",
+  "title": "streetlamp_04",
+  "source": {
+    "seedBundle": "dedicated_bundle_10c7cc5b",
+    "blob": "AssetPackages/0447.blob",
+    "chunk": 214,
+    "closureBundles": 8
+  },
+  "beachAABB": null,
+  "meshes": [
+    {
+      "name": "StreetLamp_04",
+      "vertexCount": 1605,
+      "submeshCount": 2,
+      "flags": 15,
+      "indexCounts": [
+        2664,
+        228
+      ],
+      "file": "StreetLamp_04.mmesh",
+      "pathID": 8901611163548086809,
+      "key": "StreetLamp_04",
+      "boundsMin": [
+        -0.26,
+        -0.201,
+        -0.145
+      ],
+      "boundsMax": [
+        1.265,
+        4.198,
+        0.197
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "StreetLamp_04",
+      "key": "StreetLamp_04",
+      "pathID": -329441641610330359,
+      "shader": "MMN/BG/SimpleLit",
+      "file": "StreetLamp_04.json"
+    },
+    {
+      "name": "LampLight_02",
+      "key": "LampLight_02",
+      "pathID": -3248853680802729968,
+      "shader": "MMN/BG/WindowGlass",
+      "file": "LampLight_02.json"
+    },
+    {
+      "name": "StreetLamp_00_Decal_Bottom_Bangor",
+      "key": "StreetLamp_00_Decal_Bottom_Bangor",
+      "pathID": 4754486813978024,
+      "shader": "MMN/FX/ObjectDecalLight_StreetLamp_BG",
+      "file": "StreetLamp_00_Decal_Bottom_Bangor.json"
+    }
+  ],
+  "textures": [
+    "StreetLamp_04.png"
+  ],
+  "textureSettings": {
+    "StreetLamp_04.png": {
+      "colorSpace": 1,
+      "mipCount": 9,
+      "wrapU": 0,
+      "wrapV": 0,
+      "filterMode": 1,
+      "aniso": 1
+    }
+  },
+  "hierarchy": [
+    {
+      "name": "StreetLamp_04",
+      "pathID": -5734137037223434893,
+      "parent": null,
+      "active": true,
+      "localPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "worldPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "localRotation": [
+        2.1855694143368964e-08,
+        -0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": "StreetLamp_04",
+      "meshName": "StreetLamp_04",
+      "meshBinding": "name",
+      "duplicateSlot": false,
+      "materialPathIDs": [
+        -329441641610330359,
+        -3248853680802729968
+      ],
+      "materialKeys": [
+        "StreetLamp_04",
+        "LampLight_02"
+      ],
+      "materialNames": [
+        "StreetLamp_04",
+        "LampLight_02"
+      ],
+      "hasRenderer": true,
+      "components": [
+        "Transform",
+        "MeshFilter",
+        "MeshRenderer"
+      ]
+    },
+    {
+      "name": "DayLightPoint Light",
+      "pathID": -5364495267895012388,
+      "parent": -5734137037223434893,
+      "active": true,
+      "localPosition": [
+        0.972000002861023,
+        2.618000030517578,
+        0.05400000140070915
+      ],
+      "worldPosition": [
+        0.972,
+        2.618,
+        0.054
+      ],
+      "localRotation": [
+        -2.1855694143368964e-08,
+        -0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": null,
+      "meshName": null,
+      "meshBinding": null,
+      "duplicateSlot": false,
+      "materialPathIDs": [],
+      "materialKeys": [],
+      "materialNames": [],
+      "hasRenderer": false,
+      "components": [
+        "Transform",
+        "Light",
+        "MonoBehaviour",
+        "MonoBehaviour"
+      ],
+      "script": {
+        "class": "LightDayNightControl",
+        "fields": {
+          "m_Enabled": 1,
+          "m_Name": "",
+          "isOnDuringNight": 1
+        }
+      }
+    },
+    {
+      "name": "StreetLamp_00_Decal",
+      "pathID": 2531120660246787373,
+      "parent": -5734137037223434893,
+      "active": true,
+      "localPosition": [
+        0.972000002861023,
+        0.7419999837875366,
+        0.05400000140070915
+      ],
+      "worldPosition": [
+        0.972,
+        0.742,
+        0.054
+      ],
+      "localRotation": [
+        -2.1855694143368964e-08,
+        -0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        10.0,
+        10.0,
+        10.0
+      ],
+      "meshKey": null,
+      "meshName": "builtin:Sphere",
+      "meshBinding": "builtin",
+      "duplicateSlot": false,
+      "materialPathIDs": [
+        4754486813978024
+      ],
+      "materialKeys": [
+        "StreetLamp_00_Decal_Bottom_Bangor"
+      ],
+      "materialNames": [
+        "StreetLamp_00_Decal_Bottom_Bangor"
+      ],
+      "hasRenderer": true,
+      "components": [
+        "Transform",
+        "MeshFilter",
+        "MeshRenderer",
+        "MonoBehaviour"
+      ],
+      "script": {
+        "class": "DecalLightPositionSetter",
+        "fields": {
+          "m_Enabled": 1,
+          "m_Name": ""
+        }
+      }
+    }
+  ],
+  "shaders": [
+    "MMN/BG/SimpleLit",
+    "MMN/BG/WindowGlass",
+    "MMN/FX/ObjectDecalLight_StreetLamp_BG"
+  ],
+  "unresolvedMaterials": [],
+  "nodesMissingMesh": [
+    "StreetLamp_00_Decal"
+  ]
+}

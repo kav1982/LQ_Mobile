@@ -1,0 +1,235 @@
+{
+  "id": "streetlamp_02",
+  "category": "Rooms",
+  "title": "streetlamp_02",
+  "source": {
+    "seedBundle": "dedicated_bundle_53849da1",
+    "blob": "AssetPackages/0361.blob",
+    "chunk": 58,
+    "closureBundles": 8
+  },
+  "beachAABB": null,
+  "meshes": [
+    {
+      "name": "StreetLamp_02",
+      "vertexCount": 1329,
+      "submeshCount": 2,
+      "flags": 15,
+      "indexCounts": [
+        2229,
+        81
+      ],
+      "file": "StreetLamp_02.mmesh",
+      "pathID": -8591321504474073859,
+      "key": "StreetLamp_02",
+      "boundsMin": [
+        -0.283,
+        -0.0,
+        -0.253
+      ],
+      "boundsMax": [
+        1.514,
+        3.91,
+        0.256
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "StreetLamp_00_Decal_Bottom_Bangor",
+      "key": "StreetLamp_00_Decal_Bottom_Bangor",
+      "pathID": 4754486813978024,
+      "shader": "MMN/FX/ObjectDecalLight_StreetLamp_BG",
+      "file": "StreetLamp_00_Decal_Bottom_Bangor.json"
+    },
+    {
+      "name": "StreetLamp_02",
+      "key": "StreetLamp_02",
+      "pathID": 5299541433210509923,
+      "shader": "MMN/BG/SimpleLit",
+      "file": "StreetLamp_02.json"
+    },
+    {
+      "name": "Dungeon_Gothic_LampLight_00",
+      "key": "Dungeon_Gothic_LampLight_00",
+      "pathID": -4103352210571526346,
+      "shader": "MMN/BG/SimpleLit",
+      "file": "Dungeon_Gothic_LampLight_00.json"
+    }
+  ],
+  "textures": [
+    "StreetLamp_02.png"
+  ],
+  "textureSettings": {
+    "StreetLamp_02.png": {
+      "colorSpace": 1,
+      "mipCount": 9,
+      "wrapU": 0,
+      "wrapV": 0,
+      "filterMode": 1,
+      "aniso": 1
+    }
+  },
+  "hierarchy": [
+    {
+      "name": "DayLightPoint Light (1)",
+      "pathID": -8717598808858031025,
+      "parent": 6547395869758549036,
+      "active": true,
+      "localPosition": [
+        1.0470000505447388,
+        2.8589999675750732,
+        0.04399999976158142
+      ],
+      "worldPosition": [
+        1.047,
+        2.859,
+        0.044
+      ],
+      "localRotation": [
+        -2.1855694143368964e-08,
+        -0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": null,
+      "meshName": null,
+      "meshBinding": null,
+      "duplicateSlot": false,
+      "materialPathIDs": [],
+      "materialKeys": [],
+      "materialNames": [],
+      "hasRenderer": false,
+      "components": [
+        "Transform",
+        "Light",
+        "MonoBehaviour",
+        "MonoBehaviour"
+      ],
+      "script": {
+        "class": "LightDayNightControl",
+        "fields": {
+          "m_Enabled": 1,
+          "m_Name": "",
+          "isOnDuringNight": 1
+        }
+      }
+    },
+    {
+      "name": "StreetLamp_00_Decal",
+      "pathID": -4498675824075778447,
+      "parent": 6547395869758549036,
+      "active": true,
+      "localPosition": [
+        0.972000002861023,
+        0.7419999837875366,
+        0.05400000140070915
+      ],
+      "worldPosition": [
+        0.972,
+        0.742,
+        0.054
+      ],
+      "localRotation": [
+        -2.1855694143368964e-08,
+        -0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        10.0,
+        10.0,
+        10.0
+      ],
+      "meshKey": null,
+      "meshName": "builtin:Sphere",
+      "meshBinding": "builtin",
+      "duplicateSlot": false,
+      "materialPathIDs": [
+        4754486813978024
+      ],
+      "materialKeys": [
+        "StreetLamp_00_Decal_Bottom_Bangor"
+      ],
+      "materialNames": [
+        "StreetLamp_00_Decal_Bottom_Bangor"
+      ],
+      "hasRenderer": true,
+      "components": [
+        "Transform",
+        "MeshFilter",
+        "MeshRenderer",
+        "MonoBehaviour"
+      ],
+      "script": {
+        "class": "DecalLightPositionSetter",
+        "fields": {
+          "m_Enabled": 1,
+          "m_Name": ""
+        }
+      }
+    },
+    {
+      "name": "StreetLamp_02",
+      "pathID": 6547395869758549036,
+      "parent": null,
+      "active": true,
+      "localPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "worldPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "localRotation": [
+        2.1855694143368964e-08,
+        -0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": "StreetLamp_02",
+      "meshName": "StreetLamp_02",
+      "meshBinding": "name",
+      "duplicateSlot": false,
+      "materialPathIDs": [
+        5299541433210509923,
+        -4103352210571526346
+      ],
+      "materialKeys": [
+        "StreetLamp_02",
+        "Dungeon_Gothic_LampLight_00"
+      ],
+      "materialNames": [
+        "StreetLamp_02",
+        "Dungeon_Gothic_LampLight_00"
+      ],
+      "hasRenderer": true,
+      "components": [
+        "Transform",
+        "MeshFilter",
+        "MeshRenderer"
+      ]
+    }
+  ],
+  "shaders": [
+    "MMN/BG/SimpleLit",
+    "MMN/FX/ObjectDecalLight_StreetLamp_BG"
+  ],
+  "unresolvedMaterials": [],
+  "nodesMissingMesh": [
+    "StreetLamp_00_Decal"
+  ]
+}

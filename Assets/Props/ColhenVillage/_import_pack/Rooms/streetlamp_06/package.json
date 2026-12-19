@@ -1,0 +1,172 @@
+{
+  "id": "streetlamp_06",
+  "category": "Rooms",
+  "title": "streetlamp_06",
+  "source": {
+    "seedBundle": "dedicated_bundle_de09efa2",
+    "blob": "AssetPackages/0447.blob",
+    "chunk": 216,
+    "closureBundles": 6
+  },
+  "beachAABB": null,
+  "meshes": [
+    {
+      "name": "StreetLamp_06",
+      "vertexCount": 794,
+      "submeshCount": 2,
+      "flags": 15,
+      "indexCounts": [
+        1323,
+        24
+      ],
+      "file": "StreetLamp_06.mmesh",
+      "pathID": -4695290487400142545,
+      "key": "StreetLamp_06",
+      "boundsMin": [
+        -0.12,
+        -0.476,
+        -0.237
+      ],
+      "boundsMax": [
+        0.12,
+        3.366,
+        1.227
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "Soulstream_Ferry_01",
+      "key": "Soulstream_Ferry_01",
+      "pathID": 5132067142219154720,
+      "shader": "MMN/BG/SimpleLit",
+      "file": "Soulstream_Ferry_01.json"
+    },
+    {
+      "name": "LampLight_00",
+      "key": "LampLight_00",
+      "pathID": 9065176064062911529,
+      "shader": "MMN/BG/WindowGlass",
+      "file": "LampLight_00.json"
+    }
+  ],
+  "textures": [
+    "Soulstream_Ferry_01.png"
+  ],
+  "textureSettings": {
+    "Soulstream_Ferry_01.png": {
+      "colorSpace": 1,
+      "mipCount": 9,
+      "wrapU": 0,
+      "wrapV": 0,
+      "filterMode": 1,
+      "aniso": 1
+    }
+  },
+  "hierarchy": [
+    {
+      "name": "StreetLamp_06",
+      "pathID": -6767407910272202320,
+      "parent": null,
+      "active": true,
+      "localPosition": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "worldPosition": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "localRotation": [
+        2.1855694143368964e-08,
+        0.0,
+        -0.0,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": "StreetLamp_06",
+      "meshName": "StreetLamp_06",
+      "meshBinding": "name",
+      "duplicateSlot": false,
+      "materialPathIDs": [
+        5132067142219154720,
+        9065176064062911529
+      ],
+      "materialKeys": [
+        "Soulstream_Ferry_01",
+        "LampLight_00"
+      ],
+      "materialNames": [
+        "Soulstream_Ferry_01",
+        "LampLight_00"
+      ],
+      "hasRenderer": true,
+      "components": [
+        "Transform",
+        "MeshFilter",
+        "MeshRenderer"
+      ]
+    },
+    {
+      "name": "DayLightPoint Light",
+      "pathID": 3956278756044884706,
+      "parent": -6767407910272202320,
+      "active": true,
+      "localPosition": [
+        -0.0020000000949949026,
+        1.7890000343322754,
+        1.0019999742507935
+      ],
+      "worldPosition": [
+        -0.002,
+        1.789,
+        1.002
+      ],
+      "localRotation": [
+        8.146034247147327e-08,
+        4.550560461780151e-08,
+        3.8788098066788734e-08,
+        1.0
+      ],
+      "localScale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "meshKey": null,
+      "meshName": null,
+      "meshBinding": null,
+      "duplicateSlot": false,
+      "materialPathIDs": [],
+      "materialKeys": [],
+      "materialNames": [],
+      "hasRenderer": false,
+      "components": [
+        "Transform",
+        "Light",
+        "MonoBehaviour",
+        "MonoBehaviour"
+      ],
+      "script": {
+        "class": "LightDayNightControl",
+        "fields": {
+          "m_Enabled": 1,
+          "m_Name": "",
+          "isOnDuringNight": 1
+        }
+      }
+    }
+  ],
+  "shaders": [
+    "MMN/BG/SimpleLit",
+    "MMN/BG/WindowGlass"
+  ],
+  "unresolvedMaterials": [],
+  "nodesMissingMesh": []
+}
